@@ -1,0 +1,22 @@
+# Render Blueprint 설정 (https://render.com/docs/blueprint-spec)
+# 이 파일이 포함된 GitHub 저장소를 Render에 연결하면 아래 설정으로 웹 서비스가 자동 생성됩니다.
+services:
+  - type: web
+    name: stock-chart-predictor
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --threads 4
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      # 개인정보처리방침 문의처 이메일 (선택). Render 대시보드에서도 설정할 수 있습니다.
+      # - key: CONTACT_EMAIL
+      #   value: your-email@example.com
+      # 캐시 DB 위치를 바꾸고 싶을 때만 지정 (기본값: app.py가 있는 폴더)
+      # - key: DATA_DIR
+      #   value: /tmp/stock-chart-predictor

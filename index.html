@@ -1,0 +1,1661 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="국내·해외 주식과 주요 지수의 차트, 이동평균선·RSI·MACD·볼린저 밴드, 향후 10거래일 통계 시나리오를 확인하는 무료 주식 차트 분석 도구입니다.">
+<title>주식 차트 분석기</title>
+<!-- ============================================================
+     [Google AdSense 1/2] 사이트 소유 확인·광고 스크립트 (head)
+     애드센스 승인 후 아래 주석을 해제하고
+     ca-pub-XXXXXXXXXXXXXXXX 부분을 본인의 애드센스 퍼블리셔 ID로 교체하세요.
+     ============================================================
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX"
+        crossorigin="anonymous"></script>
+-->
+<style>
+:root {
+  --ground: #F6F7F9;
+  --card: #FFFFFF;
+  --fill: #F1F3F5;
+  --text: #111214;
+  --quiet: #6B7078;
+  --faint: #9AA0A8;
+  --key: #111214;
+  --on-key: #FFFFFF;
+  --up: #DC2626;
+  --up-bg: rgba(220, 38, 38, 0.10);
+  --down: #2563EB;
+  --down-bg: rgba(37, 99, 235, 0.10);
+  --warn: #D97706;
+  --warn-bg: rgba(217, 119, 6, 0.12);
+  --ma5: #F59E0B;
+  --ma20: #10B981;
+  --ma60: #8B5CF6;
+  --bb: rgba(107, 114, 128, 0.14);
+  --proj-bg: rgba(16, 185, 129, 0.12);
+  --proj-line: #059669;
+  --grid: rgba(17, 18, 20, 0.06);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #101114;
+    --card: #1B1D22;
+    --fill: rgba(255, 255, 255, 0.08);
+    --text: #F4F5F7;
+    --quiet: #B0B5BF;
+    --faint: #7E8490;
+    --key: #F4F5F7;
+    --on-key: #111214;
+    --up: #F87171;
+    --up-bg: rgba(248, 113, 113, 0.16);
+    --down: #60A5FA;
+    --down-bg: rgba(96, 165, 250, 0.16);
+    --warn: #FBBF24;
+    --warn-bg: rgba(251, 191, 36, 0.16);
+    --bb: rgba(255, 255, 255, 0.08);
+    --proj-bg: rgba(52, 211, 153, 0.15);
+    --proj-line: #34D399;
+    --grid: rgba(255, 255, 255, 0.07);
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  }
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--ground);
+  color: var(--text);
+  font-family: Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  padding: 16px 16px calc(36px + env(safe-area-inset-bottom));
+}
+.wrap {
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.header h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.icon-btn {
+  appearance: none;
+  border: 0;
+  background: var(--card);
+  color: var(--text);
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: transform 120ms ease-out;
+}
+.icon-btn:active { transform: scale(0.96); }
+
+/* Watchlist horizontal strip */
+.strip-wrap {
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.strip-wrap::-webkit-scrollbar { display: none; }
+.strip {
+  display: flex;
+  gap: 8px;
+  width: max-content;
+}
+.chip {
+  appearance: none;
+  border: 0;
+  background: var(--card);
+  color: var(--text);
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: transform 120ms ease-out, background 150ms ease-out, color 150ms ease-out;
+}
+.chip:active { transform: scale(0.96); }
+.chip.active {
+  background: var(--key);
+  color: var(--on-key);
+}
+.chip .sub {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.6;
+}
+
+/* Search box */
+.search-panel {
+  display: none;
+  background: var(--card);
+  border-radius: 20px;
+  padding: 14px;
+}
+.search-panel.open { display: block; }
+.search-row {
+  display: flex;
+  gap: 8px;
+}
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--text);
+  padding: 0 14px;
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+.search-input:focus {
+  box-shadow: 0 0 0 2px var(--key);
+}
+.btn-primary {
+  appearance: none;
+  border: 0;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--key);
+  color: var(--on-key);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 120ms ease-out;
+}
+.btn-primary:active { transform: scale(0.96); }
+.search-results {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.search-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  width: 100%;
+  text-align: left;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font: inherit;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.search-item:active { background: var(--fill); }
+.search-item .meta { font-size: 12px; color: var(--quiet); }
+
+/* Cards */
+.card {
+  background: var(--card);
+  border-radius: 20px;
+  padding: 18px;
+}
+.grid-desktop {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@media (min-width: 760px) {
+  .grid-desktop {
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    align-items: start;
+  }
+}
+
+/* Price header */
+.sym-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sym-name {
+  font-size: 17px;
+  font-weight: 700;
+}
+.sym-code {
+  font-size: 13px;
+  color: var(--quiet);
+  font-weight: 500;
+}
+.price-row {
+  margin-top: 6px;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.big-price {
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+.big-price .unit {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--quiet);
+  margin-left: 3px;
+}
+.chg {
+  font-size: 15px;
+  font-weight: 700;
+}
+.chg.up { color: var(--up); }
+.chg.down { color: var(--down); }
+.chg.flat { color: var(--quiet); }
+
+.scrub-bar {
+  margin-top: 8px;
+  min-height: 20px;
+  font-size: 13px;
+  color: var(--quiet);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Controls */
+.controls {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.seg {
+  display: inline-flex;
+  background: var(--fill);
+  padding: 3px;
+  border-radius: 999px;
+  gap: 2px;
+}
+.seg button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--quiet);
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 120ms ease-out;
+}
+.seg button:active { transform: scale(0.96); }
+.seg button.active {
+  background: var(--card);
+  color: var(--text);
+}
+
+.toggles {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.toggle-chip {
+  appearance: none;
+  border: 0;
+  background: var(--fill);
+  color: var(--quiet);
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.toggle-chip.active {
+  background: var(--key);
+  color: var(--on-key);
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.zoom-bar {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.zoom-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.zoom-btn {
+  appearance: none;
+  border: 0;
+  background: var(--fill);
+  color: var(--text);
+  min-width: 40px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+.zoom-btn:active { transform: scale(0.94); }
+.zoom-btn:disabled { opacity: 0.35; cursor: default; }
+.zoom-status {
+  font-size: 12px;
+  color: var(--quiet);
+  font-weight: 600;
+}
+
+.canvas-box {
+  position: relative;
+  width: 100%;
+  margin-top: 10px;
+  touch-action: pan-y;
+}
+.canvas-box.zoomed {
+  touch-action: none;
+}
+canvas {
+  display: block;
+  width: 100%;
+}
+.chart-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--quiet);
+  font-weight: 600;
+}
+
+/* Signal card */
+.verdict-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.verdict-title {
+  font-size: 18px;
+  font-weight: 700;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.badge.up { background: var(--up-bg); color: var(--up); }
+.badge.down { background: var(--down-bg); color: var(--down); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.badge.flat { background: var(--fill); color: var(--quiet); }
+
+.verdict-desc {
+  margin: 8px 0 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--quiet);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.row {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+}
+.row .k { color: var(--quiet); }
+.row .v { font-weight: 600; text-align: right; }
+
+.scen-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+.scen-box {
+  background: var(--fill);
+  border-radius: 14px;
+  padding: 12px 10px;
+  text-align: center;
+}
+.scen-box .lbl {
+  font-size: 12px;
+  color: var(--quiet);
+  font-weight: 500;
+}
+.scen-box .val {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.scen-box .pct {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pct.up { color: var(--up); }
+.pct.down { color: var(--down); }
+
+.section-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.disclaimer {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--faint);
+  text-align: center;
+}
+.loading-bar {
+  font-size: 13px;
+  color: var(--quiet);
+  text-align: center;
+  padding: 36px 12px;
+}
+.error-box {
+  background: var(--up-bg);
+  color: var(--up);
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  display: none;
+}
+.error-box.show { display: block; }
+
+/* 광고 슬롯 (AdSense) — 주석을 해제하기 전에는 깔끔한 자리 표시만 보입니다 */
+.ad-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  border: 1px dashed rgba(128, 134, 144, 0.30);
+  background: transparent;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+.ad-slot:has(ins.adsbygoogle) {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.ad-slot:has(ins.adsbygoogle) .ad-placeholder {
+  display: none;
+}
+
+/* 투자 유의사항 (면책 문구) */
+.notice-box {
+  background: var(--card);
+  border-radius: 20px;
+  padding: 16px 18px;
+  border: 1px solid rgba(217, 119, 6, 0.30);
+}
+.notice-box .notice-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--warn);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.notice-box p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--quiet);
+  font-weight: 500;
+}
+.scen-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--faint);
+}
+
+/* 푸터 */
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  padding: 4px 4px 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+.site-footer a {
+  color: var(--quiet);
+  font-weight: 600;
+  text-decoration: none;
+  padding: 6px 2px;
+}
+.site-footer a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <h1>주식 차트 분석기</h1>
+    <button type="button" class="icon-btn" id="toggleSearchBtn">종목 검색</button>
+  </div>
+
+  <!-- ============================================================
+       [Google AdSense 2/2] 광고 슬롯 · 본문 상단
+       애드센스 승인 후 아래 주석을 해제하고
+       data-ad-client 의 ca-pub-XXXXXXXXXXXXXXXX 와 data-ad-slot 값을 교체하세요.
+       ============================================================ -->
+  <div class="ad-slot" id="adTop" aria-label="광고 영역">
+    <!--
+    <ins class="adsbygoogle"
+         style="display:block"
+         data-ad-client="ca-pub-XXXXXXXXXXXXXXXX"
+         data-ad-slot="1111111111"
+         data-ad-format="auto"
+         data-full-width-responsive="true"></ins>
+    <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+    -->
+    <span class="ad-placeholder">광고 영역 (AdSense 코드 자리)</span>
+  </div>
+
+  <div class="search-panel" id="searchPanel">
+    <div class="search-row">
+      <input type="text" class="search-input" id="searchInput" placeholder="예: 035420.KS, MSFT, 네이버, AMD">
+      <button type="button" class="btn-primary" id="searchGoBtn">찾기</button>
+    </div>
+    <div class="search-results" id="searchResults"></div>
+  </div>
+
+  <div class="strip-wrap">
+    <div class="strip" id="watchlistStrip"></div>
+  </div>
+
+  <div class="error-box" id="errorBox"></div>
+
+  <div class="grid-desktop" id="mainContent">
+    <div class="card">
+      <div class="sym-line">
+        <span class="sym-name" id="symName">불러오는 중...</span>
+        <span class="sym-code" id="symCode"></span>
+      </div>
+      <div class="price-row">
+        <span class="big-price" id="bigPrice">-</span>
+        <span class="chg flat" id="priceChg">-</span>
+      </div>
+      <div class="scrub-bar">
+        <span id="scrubDate">차트를 터치하면 날짜별 수치를 볼 수 있어요</span>
+        <span id="scrubInfo"></span>
+      </div>
+
+      <div class="controls">
+        <div class="seg" id="rangeSeg">
+          <button type="button" data-range="1mo">1개월</button>
+          <button type="button" data-range="3mo">3개월</button>
+          <button type="button" data-range="6mo" class="active">6개월</button>
+          <button type="button" data-range="1y">1년</button>
+        </div>
+        <div class="seg" id="modeSeg">
+          <button type="button" data-mode="line" class="active">선</button>
+          <button type="button" data-mode="candle">캔들</button>
+        </div>
+      </div>
+
+      <div class="toggles">
+        <button type="button" class="toggle-chip active" data-layer="ma">
+          <span class="dot" style="background:var(--ma5)"></span>이평선 (5·20·60)
+        </button>
+        <button type="button" class="toggle-chip" data-layer="bb">
+          <span class="dot" style="background:var(--quiet)"></span>볼린저밴드
+        </button>
+        <button type="button" class="toggle-chip active" data-layer="proj">
+          <span class="dot" style="background:var(--proj-line)"></span>10일 추세 밴드
+        </button>
+      </div>
+
+      <div class="zoom-bar">
+        <span class="zoom-status" id="zoomStatus">전체 보기 · 두 손가락으로 확대</span>
+        <div class="zoom-btns">
+          <button type="button" class="zoom-btn" id="zoomOutBtn" aria-label="축소">−</button>
+          <button type="button" class="zoom-btn" id="zoomInBtn" aria-label="확대">+</button>
+          <button type="button" class="zoom-btn" id="zoomResetBtn" disabled>전체</button>
+        </div>
+      </div>
+
+      <div class="canvas-box" id="priceCanvasBox">
+        <canvas id="priceCanvas" height="260"></canvas>
+      </div>
+
+      <div class="chart-label">
+        <span>RSI (14) · 과매수 70 / 과매도 30</span>
+        <span id="rsiVal">-</span>
+      </div>
+      <div class="canvas-box" style="margin-top:0">
+        <canvas id="rsiCanvas" height="90"></canvas>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <div class="card">
+        <div class="verdict-head">
+          <span class="verdict-title">기술적 지표 요약</span>
+          <span class="badge flat" id="verdictBadge">-</span>
+        </div>
+        <p class="verdict-desc" id="verdictDesc">데이터를 분석하고 있어요.</p>
+        <div class="rows" id="signalRows"></div>
+      </div>
+
+      <div class="card">
+        <h2 class="section-title">향후 10거래일 통계 시나리오</h2>
+        <div class="rows">
+          <div class="row">
+            <span class="k">최근 60일 일평균 변동성</span>
+            <span class="v" id="volInfo">-</span>
+          </div>
+        </div>
+        <div class="scen-grid">
+          <div class="scen-box">
+            <div class="lbl">보수 (-1σ)</div>
+            <div class="val" id="bearVal">-</div>
+            <div class="pct down" id="bearPct">-</div>
+          </div>
+          <div class="scen-box">
+            <div class="lbl">기본 추세</div>
+            <div class="val" id="baseVal">-</div>
+            <div class="pct" id="basePct">-</div>
+          </div>
+          <div class="scen-box">
+            <div class="lbl">낙관 (+1σ)</div>
+            <div class="val" id="bullVal">-</div>
+            <div class="pct up" id="bullPct">-</div>
+          </div>
+        </div>
+        <p class="scen-note">※ 위 수치는 최근 60일 변동성·추세를 바탕으로 한 통계적 참고 자료이며, 투자 권유가 아닙니다.</p>
+      </div>
+
+      <div class="card">
+        <h2 class="section-title">지지 · 저항 및 거래량</h2>
+        <div class="rows" id="levelRows"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       [Google AdSense 2/2] 광고 슬롯 · 본문 하단
+       애드센스 승인 후 아래 주석을 해제하고
+       data-ad-client 의 ca-pub-XXXXXXXXXXXXXXXX 와 data-ad-slot 값을 교체하세요.
+       ============================================================ -->
+  <div class="ad-slot" id="adBottom" aria-label="광고 영역">
+    <!--
+    <ins class="adsbygoogle"
+         style="display:block"
+         data-ad-client="ca-pub-XXXXXXXXXXXXXXXX"
+         data-ad-slot="2222222222"
+         data-ad-format="auto"
+         data-full-width-responsive="true"></ins>
+    <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+    -->
+    <span class="ad-placeholder">광고 영역 (AdSense 코드 자리)</span>
+  </div>
+
+  <!-- 투자 유의사항 (면책 문구) -->
+  <section class="notice-box" aria-label="투자 유의사항">
+    <h2 class="notice-title">투자 유의사항</h2>
+    <p>본 서비스의 10일 시나리오 예측은 최근 60일 변동성·추세 기반의 통계적 참고 자료이며, 실제 주가 보장이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 이용자 본인에게 있습니다.</p>
+  </section>
+
+  <footer class="site-footer">
+    <span>주식 차트 분석기</span>
+    <span>·</span>
+    <a href="/privacy">개인정보처리방침</a>
+  </footer>
+</div>
+
+<script>
+(function() {
+  const init = window.initialData || {};
+  const defaultList = init.watchlist || [
+    { symbol: "005930.KS", name: "삼성전자", market: "KRX" },
+    { symbol: "000660.KS", name: "SK하이닉스", market: "KRX" },
+    { symbol: "NVDA", name: "엔비디아", market: "US" },
+    { symbol: "TSLA", name: "테슬라", market: "US" },
+    { symbol: "AAPL", name: "애플", market: "US" },
+    { symbol: "^KS11", name: "코스피", market: "IDX" },
+    { symbol: "^IXIC", name: "나스닥", market: "IDX" }
+  ];
+
+  // Read custom added symbols from localStorage (one key per custom symbol)
+  function loadCustomWatchlist() {
+    const out = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("wl_custom:")) {
+        try {
+          const item = JSON.parse(localStorage.getItem(k));
+          if (item && item.symbol) out.push(item);
+        } catch (_) {}
+      }
+    }
+    return out;
+  }
+
+  let watchlist = [...defaultList];
+  const seenSyms = new Set(watchlist.map(x => x.symbol));
+  loadCustomWatchlist().forEach(item => {
+    if (!seenSyms.has(item.symbol)) {
+      watchlist.push(item);
+      seenSyms.add(item.symbol);
+    }
+  });
+
+  let currentSymbol = sessionStorage.getItem("lastSymbol") || (init.initial && init.initial.symbol) || "005930.KS";
+  let currentRange = "6mo";
+  let chartMode = "line";
+  let layers = { ma: true, bb: false, proj: true };
+  let currentData = init.initial || null;
+  let hoverIdx = null;
+  // Zoom/pan viewport over [0, totalSlots - 1]
+  let viewStart = 0;
+  let viewEnd = null; // null means full range
+  const MIN_BARS = 10;
+
+  const $ = (id) => document.getElementById(id);
+
+  function fmtPrice(val, cur) {
+    if (val === null || val === undefined || isNaN(val)) return "-";
+    if (cur === "KRW") return Math.round(val).toLocaleString("ko-KR");
+    return Number(val).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function unitLabel(cur) {
+    if (cur === "KRW") return "원";
+    if (cur === "USD") return "달러";
+    return cur || "";
+  }
+  function signedPct(p) {
+    if (p === null || p === undefined || isNaN(p)) return "-";
+    const sign = p > 0 ? "+" : "";
+    return `${sign}${p.toFixed(2)}%`;
+  }
+  function displayName(sym, fallback) {
+    const found = watchlist.find(x => x.symbol === sym);
+    return found ? found.name : (fallback || sym);
+  }
+  function showError(msg) {
+    const el = $("errorBox");
+    if (!msg) {
+      el.classList.remove("show");
+      el.textContent = "";
+    } else {
+      el.textContent = msg;
+      el.classList.add("show");
+    }
+  }
+
+  function renderWatchlist() {
+    const strip = $("watchlistStrip");
+    strip.innerHTML = "";
+    watchlist.forEach(item => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chip" + (item.symbol === currentSymbol ? " active" : "");
+      btn.innerHTML = `${item.name} <span class="sub">${item.market || ""}</span>`;
+      btn.addEventListener("click", () => {
+        if (item.symbol === currentSymbol && currentData) return;
+        currentSymbol = item.symbol;
+        sessionStorage.setItem("lastSymbol", currentSymbol);
+        renderWatchlist();
+        fetchData(currentSymbol, currentRange);
+      });
+      strip.appendChild(btn);
+    });
+  }
+
+  async function fetchData(symbol, range) {
+    showError("");
+    $("symName").textContent = displayName(symbol, symbol);
+    $("symCode").textContent = symbol;
+    try {
+      const res = await fetch(`/api/analyze?symbol=${encodeURIComponent(symbol)}&range=${encodeURIComponent(range)}`);
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || "데이터를 불러오지 못했어요.");
+      }
+      currentData = json.data;
+      hoverIdx = null;
+      resetZoom(false);
+      renderAll();
+    } catch (err) {
+      showError(err.message || "불러오기 중 오류가 발생했어요.");
+    }
+  }
+
+  function renderAll() {
+    const d = currentData;
+    if (!d) return;
+
+    $("symName").textContent = displayName(d.symbol, d.name);
+    $("symCode").textContent = `${d.symbol} · ${d.last_date}`;
+    $("bigPrice").innerHTML = `${fmtPrice(d.price, d.currency)}<span class="unit">${unitLabel(d.currency)}</span>`;
+
+    const chgEl = $("priceChg");
+    const sign = d.change > 0 ? "+" : "";
+    chgEl.textContent = `${sign}${fmtPrice(d.change, d.currency)} (${signedPct(d.change_pct)})`;
+    chgEl.className = "chg " + (d.change > 0 ? "up" : d.change < 0 ? "down" : "flat");
+
+    // Verdict
+    const vb = $("verdictBadge");
+    vb.textContent = d.verdict;
+    vb.className = "badge " + d.verdict_tone;
+    $("verdictDesc").textContent = d.verdict_desc;
+
+    // Signal rows
+    const sr = $("signalRows");
+    sr.innerHTML = "";
+    (d.signals || []).forEach(s => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const cls = s.tone === "up" ? "up" : s.tone === "down" ? "down" : s.tone === "warn" ? "warn" : "flat";
+      row.innerHTML = `<span class="k">${s.label}</span><span class="badge ${cls}">${s.state}</span>`;
+      sr.appendChild(row);
+    });
+
+    // Projection
+    const p = d.projection;
+    if (p) {
+      $("volInfo").textContent = `±${p.daily_vol_pct.toFixed(2)}%`;
+      $("bearVal").textContent = fmtPrice(p.bear[p.bear.length - 1], d.currency);
+      $("baseVal").textContent = fmtPrice(p.base[p.base.length - 1], d.currency);
+      $("bullVal").textContent = fmtPrice(p.bull[p.bull.length - 1], d.currency);
+      $("bearPct").textContent = signedPct(p.end_bear_pct);
+      $("basePct").textContent = signedPct(p.end_base_pct);
+      $("basePct").className = "pct " + (p.end_base_pct > 0 ? "up" : p.end_base_pct < 0 ? "down" : "");
+      $("bullPct").textContent = signedPct(p.end_bull_pct);
+    }
+
+    // Levels
+    const lr = $("levelRows");
+    const volText = d.vol_ratio >= 1.25 ? `평균 대비 ${d.vol_ratio.toFixed(2)}배 (활발)` :
+                    d.vol_ratio <= 0.75 ? `평균 대비 ${d.vol_ratio.toFixed(2)}배 (한산)` :
+                    `평균 대비 ${d.vol_ratio.toFixed(2)}배 (보통)`;
+    lr.innerHTML = `
+      <div class="row"><span class="k">단기 저항선 (20일 고가)</span><span class="v">${fmtPrice(d.resistance_20, d.currency)}</span></div>
+      <div class="row"><span class="k">단기 지지선 (20일 저가)</span><span class="v">${fmtPrice(d.support_20, d.currency)}</span></div>
+      <div class="row"><span class="k">중기 저항선 (60일 고가)</span><span class="v">${fmtPrice(d.resistance_60, d.currency)}</span></div>
+      <div class="row"><span class="k">중기 지지선 (60일 저가)</span><span class="v">${fmtPrice(d.support_60, d.currency)}</span></div>
+      <div class="row"><span class="k">최근 5일 거래량</span><span class="v">${volText}</span></div>
+    `;
+
+    $("rsiVal").textContent = d.latest_rsi !== null ? `${d.latest_rsi.toFixed(1)}` : "-";
+    resetScrub();
+    drawPriceChart();
+    drawRsiChart();
+  }
+
+  function resetScrub() {
+    $("scrubDate").textContent = "차트를 터치하면 날짜별 수치를 볼 수 있어요";
+    $("scrubInfo").textContent = "";
+  }
+
+  function getCss(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function setupCanvas(canvas, heightCss) {
+    const dpr = window.devicePixelRatio || 1;
+    const widthCss = canvas.parentElement.clientWidth || 320;
+    canvas.width = Math.round(widthCss * dpr);
+    canvas.height = Math.round(heightCss * dpr);
+    canvas.style.height = heightCss + "px";
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w: widthCss, h: heightCss };
+  }
+
+  function getTotalSlots() {
+    const d = currentData;
+    if (!d || !d.series) return 0;
+    const projH = (layers.proj && d.projection) ? d.projection.horizon : 0;
+    return d.series.closes.length + projH;
+  }
+
+  function getView() {
+    const total = getTotalSlots();
+    if (total <= 1) return { s: 0, e: Math.max(total - 1, 1), total, count: total, isZoomed: false };
+    let maxE = total - 1;
+    let s = viewStart;
+    let e = (viewEnd === null) ? maxE : viewEnd;
+    let span = e - s;
+    const minSpan = Math.min(MIN_BARS - 1, maxE);
+    if (span < minSpan) {
+      const mid = (s + e) / 2;
+      s = mid - minSpan / 2;
+      e = mid + minSpan / 2;
+    }
+    if (span > maxE) {
+      s = 0;
+      e = maxE;
+    }
+    if (s < 0) {
+      e -= s;
+      s = 0;
+    }
+    if (e > maxE) {
+      s -= (e - maxE);
+      e = maxE;
+    }
+    s = Math.max(0, s);
+    e = Math.min(maxE, e);
+    viewStart = s;
+    viewEnd = (e - s >= maxE - 0.05) ? null : e;
+    const isZoomed = viewEnd !== null;
+    return { s, e, total, count: (e - s + 1), isZoomed };
+  }
+
+  function updateZoomUI(v) {
+    const box = $("priceCanvasBox");
+    if (box) box.classList.toggle("zoomed", v.isZoomed);
+    const ratio = v.isZoomed ? (v.total / Math.max(v.count, 1)) : 1;
+    const canZoomIn = v.count > Math.min(MIN_BARS, v.total) + 0.05;
+    if ($("zoomInBtn")) $("zoomInBtn").disabled = !canZoomIn;
+    if ($("zoomOutBtn")) $("zoomOutBtn").disabled = !v.isZoomed;
+    if ($("zoomResetBtn")) $("zoomResetBtn").disabled = !v.isZoomed;
+    if ($("zoomStatus")) {
+      $("zoomStatus").textContent = v.isZoomed
+        ? `${ratio.toFixed(1)}x 확대 (${Math.round(v.count)}개 봉) · 좌우로 드래그`
+        : "전체 보기 · 두 손가락으로 확대";
+    }
+  }
+
+  function resetZoom(redraw = true) {
+    viewStart = 0;
+    viewEnd = null;
+    const v = getView();
+    updateZoomUI(v);
+    if (redraw) {
+      drawPriceChart();
+      drawRsiChart();
+    }
+  }
+
+  function zoomBy(factor, anchorFrac = 0.5) {
+    const v = getView();
+    if (v.total <= 1) return;
+    const maxE = v.total - 1;
+    const curSpan = v.e - v.s;
+    const anchor = v.s + curSpan * Math.max(0, Math.min(1, anchorFrac));
+    const minSpan = Math.min(MIN_BARS - 1, maxE);
+    const newSpan = Math.max(minSpan, Math.min(maxE, curSpan * factor));
+    viewStart = anchor - newSpan * anchorFrac;
+    viewEnd = anchor + newSpan * (1 - anchorFrac);
+    const nv = getView();
+    updateZoomUI(nv);
+    drawPriceChart();
+    drawRsiChart();
+  }
+
+  function drawPriceChart() {
+    const d = currentData;
+    if (!d || !d.series || !d.series.closes.length) return;
+    const { ctx, w, h } = setupCanvas($("priceCanvas"), 260);
+    const s = d.series;
+    const n = s.closes.length;
+    const projH = (layers.proj && d.projection) ? d.projection.horizon : 0;
+    const v = getView();
+    updateZoomUI(v);
+    const vSpan = Math.max(v.e - v.s, 1);
+    const visStartIdx = Math.max(0, Math.floor(v.s));
+    const visEndIdx = Math.min(n - 1, Math.ceil(v.e));
+
+    const padL = 6, padR = 54, padT = 12, padB = 22;
+    const cw = w - padL - padR;
+    const ch = h - padT - padB;
+
+    let vals = [];
+    for (let i = visStartIdx; i <= visEndIdx; i++) {
+      vals.push(s.highs[i], s.lows[i]);
+      if (layers.ma) {
+        if (s.ma5[i] !== null) vals.push(s.ma5[i]);
+        if (s.ma20[i] !== null) vals.push(s.ma20[i]);
+        if (s.ma60[i] !== null) vals.push(s.ma60[i]);
+      }
+      if (layers.bb) {
+        if (s.bb_up[i] !== null) vals.push(s.bb_up[i]);
+        if (s.bb_low[i] !== null) vals.push(s.bb_low[i]);
+      }
+    }
+    if (projH > 0 && v.e >= n - 1) {
+      const pEnd = Math.min(projH - 1, Math.ceil(v.e - n));
+      for (let t = 0; t <= pEnd; t++) {
+        vals.push(d.projection.bull[t], d.projection.bear[t]);
+      }
+    }
+    if (!vals.length) vals = [s.lows[n - 1], s.highs[n - 1]];
+    let minV = Math.min(...vals);
+    let maxV = Math.max(...vals);
+    const span = maxV - minV || maxV * 0.05 || 1;
+    minV -= span * 0.06;
+    maxV += span * 0.06;
+
+    const xOf = (i) => padL + ((i - v.s) / vSpan) * cw;
+    const yOf = (val) => padT + (1 - (val - minV) / (maxV - minV)) * ch;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Horizontal grid + right price labels
+    const gridColor = getCss("--grid");
+    const quietColor = getCss("--quiet");
+    ctx.strokeStyle = gridColor;
+    ctx.fillStyle = quietColor;
+    ctx.font = "11px Pretendard, system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    for (let g = 0; g <= 4; g++) {
+      const frac = g / 4;
+      const y = padT + frac * ch;
+      const val = maxV - frac * (maxV - minV);
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(w - padR, y);
+      ctx.stroke();
+      const label = d.currency === "KRW" ? Math.round(val).toLocaleString("ko-KR") : val.toFixed(val >= 1000 ? 0 : 1);
+      ctx.fillText(label, w - padR + 6, y);
+    }
+
+    // Clip series drawings to plot area so zoomed bars never overlap price axis
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, padT - 2, cw, ch + 4);
+    ctx.clip();
+
+    // Projection cone
+    if (projH > 0) {
+      const p = d.projection;
+      const xStart = xOf(n - 1);
+      const yStart = yOf(s.closes[n - 1]);
+
+      // Vertical separator
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = getCss("--faint");
+      ctx.beginPath();
+      ctx.moveTo(xStart, padT);
+      ctx.lineTo(xStart, padT + ch);
+      ctx.stroke();
+      ctx.restore();
+
+      // Label tag above projection area
+      ctx.save();
+      ctx.fillStyle = getCss("--proj-line");
+      ctx.font = "600 10px Pretendard, system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText("시나리오 예측 (참고용)", xStart + 5, padT + 2);
+      ctx.restore();
+
+      // Shaded cone
+      ctx.fillStyle = getCss("--proj-bg");
+      ctx.beginPath();
+      ctx.moveTo(xStart, yStart);
+      for (let t = 0; t < projH; t++) ctx.lineTo(xOf(n + t), yOf(p.bull[t]));
+      for (let t = projH - 1; t >= 0; t--) ctx.lineTo(xOf(n + t), yOf(p.bear[t]));
+      ctx.closePath();
+      ctx.fill();
+
+      // Base dashed line
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = getCss("--proj-line");
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(xStart, yStart);
+      for (let t = 0; t < projH; t++) ctx.lineTo(xOf(n + t), yOf(p.base[t]));
+      ctx.stroke();
+      ctx.restore();
+
+      // Projected scenario candlesticks (semi-transparent + dashed border to distinguish from real history)
+      const projCandles = (p.candles && p.candles.length) ? p.candles : null;
+      if (projCandles) {
+        const upCol = getCss("--up");
+        const dnCol = getCss("--down");
+        const pbw = Math.max(3, Math.min(18, (cw / Math.max(v.count, 1)) * 0.62));
+        for (let t = 0; t < projCandles.length; t++) {
+          const pc = projCandles[t];
+          const px = xOf(n + t);
+          const isUp = pc.c >= pc.o;
+          const col = isUp ? upCol : dnCol;
+          const top = yOf(Math.max(pc.o, pc.c));
+          const bot = yOf(Math.min(pc.o, pc.c));
+          const bodyH = Math.max(2, bot - top);
+
+          ctx.save();
+          // Soft wick
+          ctx.globalAlpha = 0.58;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(px, yOf(pc.h));
+          ctx.lineTo(px, yOf(pc.l));
+          ctx.stroke();
+
+          // Tinted translucent body + dashed outline
+          ctx.fillStyle = col;
+          ctx.globalAlpha = 0.24;
+          ctx.fillRect(px - pbw / 2, top, pbw, bodyH);
+
+          ctx.globalAlpha = 0.78;
+          ctx.setLineDash([2, 2]);
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(px - pbw / 2, top, pbw, bodyH);
+          ctx.restore();
+        }
+      }
+    }
+
+    // Bollinger Band
+    if (layers.bb) {
+      ctx.fillStyle = getCss("--bb");
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i < n; i++) {
+        if (s.bb_up[i] === null) continue;
+        if (!started) { ctx.moveTo(xOf(i), yOf(s.bb_up[i])); started = true; }
+        else ctx.lineTo(xOf(i), yOf(s.bb_up[i]));
+      }
+      for (let i = n - 1; i >= 0; i--) {
+        if (s.bb_low[i] === null) continue;
+        ctx.lineTo(xOf(i), yOf(s.bb_low[i]));
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Line or Candlestick
+    const upColor = getCss("--up");
+    const downColor = getCss("--down");
+    const isOverallUp = s.closes[visEndIdx] >= s.closes[visStartIdx];
+
+    if (chartMode === "candle") {
+      const bw = Math.max(2, Math.min(18, (cw / Math.max(v.count, 1)) * 0.66));
+      for (let i = Math.max(0, visStartIdx - 1); i <= Math.min(n - 1, visEndIdx + 1); i++) {
+        const x = xOf(i);
+        const o = s.opens[i], c = s.closes[i], hi = s.highs[i], lo = s.lows[i];
+        const col = c >= o ? upColor : downColor;
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, yOf(hi));
+        ctx.lineTo(x, yOf(lo));
+        ctx.stroke();
+        const top = yOf(Math.max(o, c));
+        const bot = yOf(Math.min(o, c));
+        ctx.fillRect(x - bw / 2, top, bw, Math.max(1.5, bot - top));
+      }
+    } else {
+      const lineCol = isOverallUp ? upColor : downColor;
+      const grad = ctx.createLinearGradient(0, padT, 0, padT + ch);
+      grad.addColorStop(0, isOverallUp ? "rgba(220,38,38,0.16)" : "rgba(37,99,235,0.16)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.beginPath();
+      ctx.moveTo(xOf(0), yOf(s.closes[0]));
+      for (let i = 1; i < n; i++) ctx.lineTo(xOf(i), yOf(s.closes[i]));
+      ctx.lineTo(xOf(n - 1), padT + ch);
+      ctx.lineTo(xOf(0), padT + ch);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.strokeStyle = lineCol;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        if (i === 0) ctx.moveTo(xOf(i), yOf(s.closes[i]));
+        else ctx.lineTo(xOf(i), yOf(s.closes[i]));
+      }
+      ctx.stroke();
+    }
+
+    // Moving averages
+    if (layers.ma) {
+      drawSeriesLine(ctx, s.ma5, xOf, yOf, getCss("--ma5"), 1.25);
+      drawSeriesLine(ctx, s.ma20, xOf, yOf, getCss("--ma20"), 1.25);
+      drawSeriesLine(ctx, s.ma60, xOf, yOf, getCss("--ma60"), 1.25);
+    }
+
+    // Crosshair (supports both historical bars and projected scenario candles)
+    if (hoverIdx !== null && hoverIdx >= 0 && hoverIdx < n + projH) {
+      const hx = xOf(hoverIdx);
+      let hy;
+      if (hoverIdx < n) {
+        hy = yOf(s.closes[hoverIdx]);
+      } else if (d.projection && d.projection.candles && d.projection.candles[hoverIdx - n]) {
+        hy = yOf(d.projection.candles[hoverIdx - n].c);
+      } else if (d.projection && d.projection.base[hoverIdx - n] !== undefined) {
+        hy = yOf(d.projection.base[hoverIdx - n]);
+      }
+      if (hy !== undefined) {
+        ctx.strokeStyle = getCss("--text");
+        ctx.globalAlpha = 0.25;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(hx, padT);
+        ctx.lineTo(hx, padT + ch);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = hoverIdx < n ? getCss("--key") : getCss("--proj-line");
+        ctx.beginPath();
+        ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore(); // end clip
+
+    // Bottom date labels matching current zoom viewport
+    const midIdx = Math.max(0, Math.min(n - 1, Math.round((visStartIdx + visEndIdx) / 2)));
+    ctx.fillStyle = quietColor;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(s.dates[visStartIdx].slice(5), padL, h - 2);
+    ctx.textAlign = "center";
+    ctx.fillText(s.dates[midIdx].slice(5), xOf(midIdx), h - 2);
+    ctx.textAlign = "right";
+    const rightLabel = (projH > 0 && v.e >= n - 0.5) ? "+10일" : s.dates[visEndIdx].slice(5);
+    ctx.fillText(rightLabel, w - padR, h - 2);
+
+    // Save coordinates for touch scrub/pan/zoom
+    $("priceCanvas")._meta = { padL, cw, n, vStart: v.s, vSpan, isZoomed: v.isZoomed };
+  }
+
+  function drawSeriesLine(ctx, arr, xOf, yOf, color, width) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i < arr.length; i++) {
+      if (arr[i] === null || arr[i] === undefined) continue;
+      if (!started) { ctx.moveTo(xOf(i), yOf(arr[i])); started = true; }
+      else ctx.lineTo(xOf(i), yOf(arr[i]));
+    }
+    ctx.stroke();
+  }
+
+  function drawRsiChart() {
+    const d = currentData;
+    if (!d || !d.series || !d.series.rsi.length) return;
+    const { ctx, w, h } = setupCanvas($("rsiCanvas"), 90);
+    const s = d.series;
+    const v = getView();
+    const vSpan = Math.max(v.e - v.s, 1);
+
+    const padL = 6, padR = 54, padT = 8, padB = 8;
+    const cw = w - padL - padR;
+    const ch = h - padT - padB;
+    const xOf = (i) => padL + ((i - v.s) / vSpan) * cw;
+    const yOf = (val) => padT + (1 - val / 100) * ch;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // 70 / 30 lines
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = getCss("--up");
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath(); ctx.moveTo(padL, yOf(70)); ctx.lineTo(w - padR, yOf(70)); ctx.stroke();
+    ctx.strokeStyle = getCss("--down");
+    ctx.beginPath(); ctx.moveTo(padL, yOf(30)); ctx.lineTo(w - padR, yOf(30)); ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = getCss("--quiet");
+    ctx.font = "10px Pretendard, system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("70", w - padR + 6, yOf(70));
+    ctx.fillText("30", w - padR + 6, yOf(30));
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, 0, cw, h);
+    ctx.clip();
+    drawSeriesLine(ctx, s.rsi, xOf, yOf, getCss("--text"), 1.5);
+    ctx.restore();
+  }
+
+  function handleScrub(clientX) {
+    const canvas = $("priceCanvas");
+    const m = canvas._meta;
+    if (!m || !currentData) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const frac = (x - m.padL) / m.cw;
+    const projH = (layers.proj && currentData.projection) ? currentData.projection.horizon : 0;
+    let idx = Math.round(m.vStart + frac * m.vSpan);
+    idx = Math.max(0, Math.min(m.n + projH - 1, idx));
+    hoverIdx = idx;
+    if (idx < m.n) {
+      const s = currentData.series;
+      const rsi = s.rsi[idx];
+      $("scrubDate").textContent = `${s.dates[idx]} · 종가 ${fmtPrice(s.closes[idx], currentData.currency)}`;
+      $("scrubInfo").textContent = rsi !== null ? `RSI ${rsi.toFixed(1)}` : "";
+    } else {
+      const t = idx - m.n;
+      const pc = currentData.projection && currentData.projection.candles && currentData.projection.candles[t];
+      const baseVal = currentData.projection && currentData.projection.base[t];
+      const cVal = pc ? pc.c : baseVal;
+      $("scrubDate").textContent = `예상 +${t + 1}거래일 · 시나리오 ${fmtPrice(cVal, currentData.currency)}`;
+      $("scrubInfo").textContent = "참고용";
+    }
+    drawPriceChart();
+  }
+
+  const pCanvas = $("priceCanvas");
+  // Touch pinch-zoom + 1-finger pan (when zoomed) or scrub (when full view)
+  let pinchState = null;
+  let panState = null;
+  function touchDist(t1, t2) {
+    return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+  }
+  pCanvas.addEventListener("touchstart", (e) => {
+    if (!currentData) return;
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      const v = getView();
+      const rect = pCanvas.getBoundingClientRect();
+      const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
+      const m = pCanvas._meta || { padL: 6, cw: rect.width - 60 };
+      const anchorFrac = Math.max(0, Math.min(1, (midX - m.padL) / m.cw));
+      pinchState = {
+        dist: Math.max(10, touchDist(e.touches[0], e.touches[1])),
+        startS: v.s,
+        startE: v.e,
+        anchorFrac
+      };
+      panState = null;
+    } else if (e.touches.length === 1) {
+      const v = getView();
+      if (v.isZoomed) {
+        panState = { x: e.touches[0].clientX, startS: v.s, startE: v.e, moved: false };
+      } else {
+        handleScrub(e.touches[0].clientX);
+      }
+    }
+  }, { passive: false });
+
+  pCanvas.addEventListener("touchmove", (e) => {
+    if (!currentData) return;
+    if (e.touches.length === 2 && pinchState) {
+      e.preventDefault();
+      const dNow = Math.max(10, touchDist(e.touches[0], e.touches[1]));
+      const scale = pinchState.dist / dNow; // >1 zoom out, <1 zoom in
+      const maxE = getTotalSlots() - 1;
+      const minSpan = Math.min(MIN_BARS - 1, maxE);
+      const origSpan = pinchState.startE - pinchState.startS;
+      const anchor = pinchState.startS + origSpan * pinchState.anchorFrac;
+      const newSpan = Math.max(minSpan, Math.min(maxE, origSpan * scale));
+      viewStart = anchor - newSpan * pinchState.anchorFrac;
+      viewEnd = anchor + newSpan * (1 - pinchState.anchorFrac);
+      const nv = getView();
+      updateZoomUI(nv);
+      drawPriceChart();
+      drawRsiChart();
+    } else if (e.touches.length === 1 && panState) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - panState.x;
+      if (Math.abs(dx) > 4) panState.moved = true;
+      const m = pCanvas._meta;
+      if (!m) return;
+      const origSpan = panState.startE - panState.startS;
+      const shift = -(dx / Math.max(m.cw, 1)) * origSpan;
+      viewStart = panState.startS + shift;
+      viewEnd = panState.startE + shift;
+      getView();
+      drawPriceChart();
+      drawRsiChart();
+    } else if (e.touches.length === 1) {
+      handleScrub(e.touches[0].clientX);
+    }
+  }, { passive: false });
+
+  pCanvas.addEventListener("touchend", (e) => {
+    if (panState && !panState.moved && e.changedTouches.length === 1) {
+      handleScrub(e.changedTouches[0].clientX);
+    }
+    if (e.touches.length < 2) pinchState = null;
+    if (e.touches.length === 0) panState = null;
+  });
+
+  // Mouse wheel zoom + hover/drag for desktop
+  pCanvas.addEventListener("wheel", (e) => {
+    if (!currentData) return;
+    e.preventDefault();
+    const rect = pCanvas.getBoundingClientRect();
+    const m = pCanvas._meta || { padL: 6, cw: rect.width - 60 };
+    const frac = Math.max(0, Math.min(1, (e.clientX - rect.left - m.padL) / m.cw));
+    zoomBy(e.deltaY > 0 ? 1.25 : 0.78, frac);
+  }, { passive: false });
+
+  pCanvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "mouse") handleScrub(e.clientX);
+  });
+  pCanvas.addEventListener("pointerleave", () => {
+    hoverIdx = null;
+    resetScrub();
+    drawPriceChart();
+  });
+
+  // Zoom buttons
+  $("zoomInBtn").addEventListener("click", () => zoomBy(0.68, 0.75));
+  $("zoomOutBtn").addEventListener("click", () => zoomBy(1.45, 0.75));
+  $("zoomResetBtn").addEventListener("click", () => resetZoom(true));
+
+  // Range switcher
+  $("rangeSeg").querySelectorAll("button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      $("rangeSeg").querySelectorAll("button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentRange = btn.dataset.range;
+      fetchData(currentSymbol, currentRange);
+    });
+  });
+
+  // Mode switcher
+  $("modeSeg").querySelectorAll("button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      $("modeSeg").querySelectorAll("button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      chartMode = btn.dataset.mode;
+      drawPriceChart();
+    });
+  });
+
+  // Overlay toggles
+  document.querySelectorAll(".toggle-chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const k = btn.dataset.layer;
+      layers[k] = !layers[k];
+      btn.classList.toggle("active", layers[k]);
+      drawPriceChart();
+      drawRsiChart();
+    });
+  });
+
+  // Search panel
+  $("toggleSearchBtn").addEventListener("click", () => {
+    $("searchPanel").classList.toggle("open");
+    if ($("searchPanel").classList.contains("open")) $("searchInput").focus();
+  });
+
+  let searchTimer = null;
+  let lastSearchSeq = 0;
+
+  async function doSearch() {
+    const q = $("searchInput").value.trim();
+    const box = $("searchResults");
+    if (!q) {
+      box.innerHTML = "";
+      return;
+    }
+    const seq = ++lastSearchSeq;
+    box.innerHTML = `<div class="meta" style="padding:8px 10px;color:var(--quiet);font-size:13px;">검색 중...</div>`;
+    try {
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+      const json = await res.json();
+      if (seq !== lastSearchSeq) return;
+      const items = json.items || [];
+      box.innerHTML = "";
+      if (!items.length) {
+        // Offer direct symbol lookup
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "search-item";
+        btn.innerHTML = `<span><b>${q.toUpperCase()}</b> 코드로 바로 조회하기</span><span class="meta">직접 입력</span>`;
+        btn.addEventListener("click", () => selectCustom({ symbol: q.toUpperCase(), name: q.toUpperCase(), market: "" }));
+        box.appendChild(btn);
+        return;
+      }
+      items.forEach(item => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "search-item";
+        btn.innerHTML = `<span><b>${item.name}</b></span><span class="meta">${item.symbol} · ${item.exch}</span>`;
+        btn.addEventListener("click", () => selectCustom({
+          symbol: item.symbol,
+          name: item.name,
+          market: item.market || ((item.symbol.endsWith(".KS") || item.symbol.endsWith(".KQ")) ? "KRX" : "US")
+        }));
+        box.appendChild(btn);
+      });
+    } catch (_) {
+      if (seq !== lastSearchSeq) return;
+      box.innerHTML = `<div style="padding:8px 10px;color:var(--up);font-size:13px;">검색 중 오류가 발생했어요.</div>`;
+    }
+  }
+
+  function selectCustom(item) {
+    if (!watchlist.find(x => x.symbol === item.symbol)) {
+      watchlist.unshift(item);
+      localStorage.setItem("wl_custom:" + item.symbol, JSON.stringify(item));
+    }
+    currentSymbol = item.symbol;
+    sessionStorage.setItem("lastSymbol", currentSymbol);
+    $("searchPanel").classList.remove("open");
+    $("searchInput").value = "";
+    $("searchResults").innerHTML = "";
+    renderWatchlist();
+    fetchData(currentSymbol, currentRange);
+  }
+
+  $("searchGoBtn").addEventListener("click", () => {
+    clearTimeout(searchTimer);
+    doSearch();
+  });
+  $("searchInput").addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(doSearch, 200);
+  });
+  $("searchInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      clearTimeout(searchTimer);
+      doSearch();
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    drawPriceChart();
+    drawRsiChart();
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) fetchData(currentSymbol, currentRange);
+  });
+
+  renderWatchlist();
+  if (currentData && currentData.symbol === currentSymbol) {
+    renderAll();
+  } else {
+    fetchData(currentSymbol, currentRange);
+  }
+})();
+</script>
+</body>
+</html>
