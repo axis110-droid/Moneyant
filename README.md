@@ -1,6 +1,6 @@
 # 📈 주식 차트 분석기 (Stock Chart Predictor)
 
-국내·해외 주식과 주요 지수의 차트, 기술적 지표(이동평균선·RSI·MACD·볼린저 밴드), 그리고 **향후 10·20·30거래일 통계 시나리오**(예측 기간 선택)를 보여 주는 Flask 웹 서비스입니다.
+국내·해외 주식과 주요 지수의 차트, 기술적 지표(이동평균선·RSI·MACD·볼린저 밴드), 그리고 **향후 10거래일 통계 시나리오**를 보여 주는 Flask 웹 서비스입니다.
 원래 미니앱으로 만들어진 소스를 Render·Railway 같은 웹 호스팅에 바로 배포할 수 있도록 정리한 패키지입니다.
 
 - 회원가입·로그인 없음
@@ -8,7 +8,7 @@
 - 시세 데이터 출처: Yahoo Finance 차트 API, 네이버 증권 공개 검색 API (별도 키 없이 호출)
 
 > ⚠️ **투자 유의사항**
-> 본 서비스의 10·20·30거래일 시나리오 예측은 최근 60일 변동성·추세 기반의 통계적 참고 자료이며, 실제 주가 보장이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 이용자 본인에게 있습니다.
+> 본 서비스의 10일 시나리오 예측은 최근 60일 변동성·추세 기반의 통계적 참고 자료이며, 실제 주가 보장이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 이용자 본인에게 있습니다.
 
 ---
 
@@ -17,7 +17,7 @@
 | 파일 | 설명 |
 | --- | --- |
 | `app.py` | Flask 백엔드. `/`(index.html 서빙), `/privacy`, `/health`, `/api/load`, `/api/analyze`, `/api/search` 라우트와 지표·시나리오 계산 로직 |
-| `index.html` | 프런트엔드 (차트·확대/축소·10/20/30일 시나리오 캔들·종목 검색). AdSense 코드 자리와 투자 유의사항 포함 |
+| `index.html` | 프런트엔드 (차트·확대/축소·10일 시나리오 캔들·종목 검색). AdSense 코드 자리와 투자 유의사항 포함 |
 | `requirements.txt` | 필요한 파이썬 패키지 (`Flask`, `requests`, `gunicorn`) |
 | `Procfile` | Railway·Heroku 형식 실행 명령 |
 | `render.yaml` | Render Blueprint(무료 웹 서비스) 자동 배포 설정 |
@@ -45,7 +45,7 @@ gunicorn app:app --bind 0.0.0.0:5000 --workers 2 --threads 4
 - `http://localhost:5000/` — 서비스 화면
 - `http://localhost:5000/privacy` — 개인정보처리방침
 - `http://localhost:5000/health` — 헬스체크 (`{"status":"ok","db":"ok"}`)
-- `http://localhost:5000/api/analyze?symbol=005930.KS&range=6mo&horizon=30` — 삼성전자 분석 JSON (`horizon`: `10`·`20`·`30`, 기본 `10`)
+- `http://localhost:5000/api/analyze?symbol=005930.KS&range=6mo` — 삼성전자 분석 JSON
 
 ### 환경변수 (선택)
 
@@ -151,7 +151,7 @@ git push -u origin main
 | GET | `/privacy` | 개인정보처리방침 (한국어) |
 | GET | `/health` | 헬스체크 — `{"status":"ok","db":"ok"}` |
 | GET | `/api/load` | 기본 관심종목 목록 + 삼성전자 초기 분석 |
-| GET | `/api/analyze?symbol=005930.KS&range=6mo&horizon=10` | 종목 분석 (range: `1mo`, `3mo`, `6mo`, `1y` / horizon: `10`, `20`, `30`, 기본 `10`) |
+| GET | `/api/analyze?symbol=005930.KS&range=6mo` | 종목 분석 (range: `1mo`, `3mo`, `6mo`, `1y`) |
 | GET | `/api/search?q=삼성` | 종목 검색 (네이버 증권 + Yahoo Finance) |
 
 ---

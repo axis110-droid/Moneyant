@@ -51,22 +51,6 @@ DISPLAY_BARS = {
     "1y": 252,
 }
 
-# 예측 기간(거래일) 선택 옵션. 범위 밖 값은 가장 가까운 허용값으로 처리하고,
-# 숫자가 아니면 기본값(10일)을 사용합니다.
-ALLOWED_HORIZONS = (10, 20, 30)
-DEFAULT_HORIZON = 10
-
-
-def normalize_horizon(raw):
-    try:
-        h = int(float(str(raw).strip()))
-    except (TypeError, ValueError):
-        return DEFAULT_HORIZON
-    if h in ALLOWED_HORIZONS:
-        return h
-    # 가장 가까운 허용값 (거리가 같으면 작은 값 우선)
-    return min(ALLOWED_HORIZONS, key=lambda a: (abs(a - h), a))
-
 
 def init_db():
     with sqlite3.connect(DB_PATH, timeout=5) as conn:
@@ -265,13 +249,11 @@ def round_list(lst, digits=2):
     return [round(v, digits) if v is not None else None for v in lst]
 
 
-def fetch_and_analyze(symbol, range_key="6mo", horizon=DEFAULT_HORIZON):
+def fetch_and_analyze(symbol, range_key="6mo"):
     symbol = symbol.strip().upper()
     if range_key not in RANGE_MAP:
         range_key = "6mo"
-    horizon = normalize_horizon(horizon)
-    # horizon을 캐시 키에 포함해 기간별 예측이 서로 섞이지 않게 함
-    cache_key = f"analyze_v3:{symbol}:{range_key}:h{horizon}"
+    cache_key = f"analyze_v2:{symbol}:{range_key}"
     cached = get_cache(cache_key, ttl=300)
     if cached:
         return cached
@@ -321,7 +303,7 @@ def fetch_and_analyze(symbol, range_key="6mo", horizon=DEFAULT_HORIZON):
     bb_up, bb_mid, bb_low = bollinger(closes, 20, 2.0)
     rsi14 = rsi(closes, 14)
     macd_line, macd_sig, macd_hist = macd(closes, 12, 26, 9)
-    projection = compute_projection(closes, horizon=horizon)
+    projection = compute_projection(closes, horizon=10)
 
     last_c = closes[-1]
     prev_c = closes[-2] if len(closes) >= 2 else last_c
@@ -468,7 +450,7 @@ def load():
     # Return stable initial structure + cached/fetched default symbol
     default_sym = "005930.KS"
     try:
-        initial_analysis = fetch_and_analyze(default_sym, "6mo", horizon=DEFAULT_HORIZON)
+        initial_analysis = fetch_and_analyze(default_sym, "6mo")
         err = None
     except Exception as e:
         initial_analysis = None
@@ -484,9 +466,8 @@ def load():
 def analyze():
     sym = (request.args.get("symbol") or "005930.KS").strip()
     range_key = (request.args.get("range") or "6mo").strip()
-    horizon = normalize_horizon(request.args.get("horizon"))
     try:
-        data = fetch_and_analyze(sym, range_key, horizon=horizon)
+        data = fetch_and_analyze(sym, range_key)
         return jsonify(ok=True, data=data)
     except Exception as e:
         return jsonify(ok=False, error=str(e)), 400
@@ -666,7 +647,7 @@ a { color: var(--link); }
     <p>서비스는 만 14세 미만 아동을 대상으로 하지 않으며, 아동으로부터 고의로 개인정보를 수집하지 않습니다.</p>
 
     <h2>8. 투자 정보에 관한 안내</h2>
-    <p>서비스가 제공하는 10·20·30거래일 시나리오 예측은 최근 60일 변동성·추세 기반의 통계적 참고 자료이며, 실제 주가 보장이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 이용자 본인에게 있습니다.</p>
+    <p>서비스가 제공하는 10일 시나리오 예측은 최근 60일 변동성·추세 기반의 통계적 참고 자료이며, 실제 주가 보장이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 이용자 본인에게 있습니다.</p>
 
     <h2>9. 개인정보처리방침의 변경</h2>
     <p>본 방침은 관련 법령이나 서비스 내용의 변경에 따라 개정될 수 있으며, 개정 시 본 페이지에 변경 내용과 시행일을 게시합니다.</p>
