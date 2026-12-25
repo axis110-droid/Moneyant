@@ -1139,14 +1139,22 @@ canvas {
     $("analogBadge").textContent = isFb
       ? (hasAnalog ? `표본 ${an.samples}개 · 변동성 밴드 대체` : "표본 부족 · 변동성 밴드 대체")
       : (hasAnalog ? `${an.samples}개 표본${anSpan ? ` · ${anSpan} 탐색` : ""}` : "표본 부족");
-    $("analogEndLabel").textContent = `차트 +${currentHorizon}일 캔들 종가 (중앙값)`;
+    $("analogEndLabel").textContent = isFb
+      ? `차트 +${currentHorizon}일 캔들 종가 (±1σ 기본 추세)`
+      : `차트 +${currentHorizon}일 캔들 종가 (중앙값)`;
+    const endPathPct = isFb
+      ? (d.projection ? d.projection.end_base_pct : (hasAnalog ? an.median_return_pct : null))
+      : an.median_return_pct;
+    const endPathTxt = hasPath
+      ? (endPathPct !== null && endPathPct !== undefined
+          ? `${fmtPrice(an.candles[an.candles.length - 1].c, d.currency)} (${signedPct(endPathPct)})`
+          : fmtPrice(an.candles[an.candles.length - 1].c, d.currency))
+      : "-";
     if (hasAnalog) {
       $("analogUp").textContent = `${an.up_probability.toFixed(1)}%`;
       $("analogAvg").textContent = signedPct(an.avg_return_pct);
       $("analogMedian").textContent = signedPct(an.median_return_pct);
-      $("analogEndPrice").textContent = hasPath
-        ? `${fmtPrice(an.candles[an.candles.length - 1].c, d.currency)} (${signedPct(an.median_return_pct)})`
-        : "-";
+      $("analogEndPrice").textContent = endPathTxt;
       $("analogRange").innerHTML = `<span class="pct up">${signedPct(an.best_return_pct)}</span> <span style="color:var(--faint)">/</span> <span class="pct down">${signedPct(an.worst_return_pct)}</span>`;
       $("analogUpBar").style.width = `${Math.max(0, Math.min(100, an.up_probability))}%`;
       let poolTxt = "";
@@ -1166,7 +1174,7 @@ canvas {
       $("analogUp").textContent = "-";
       $("analogAvg").textContent = "-";
       $("analogMedian").textContent = "-";
-      $("analogEndPrice").textContent = hasPath ? fmtPrice(an.candles[an.candles.length - 1].c, d.currency) : "-";
+      $("analogEndPrice").textContent = endPathTxt;
       $("analogRange").textContent = "-";
       $("analogUpBar").style.width = "0%";
       $("analogNote").textContent = "유사 구간을 비교할 과거 데이터가 부족해요.";
