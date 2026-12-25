@@ -567,9 +567,9 @@ canvas {
 }
 .error-box.show { display: block; }
 
-/* 광고 슬롯 (AdSense) — 주석을 해제하기 전에는 깔끔한 자리 표시만 보입니다 */
+/* 광고 슬롯 (AdSense) — 실제 광고(ins.adsbygoogle)가 들어오기 전에는 화면에 보이지 않습니다 */
 .ad-slot {
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: center;
   width: 100%;
@@ -584,6 +584,7 @@ canvas {
   text-align: center;
 }
 .ad-slot:has(ins.adsbygoogle) {
+  display: flex;
   min-height: 0;
   padding: 0;
   border: 0;
@@ -699,7 +700,6 @@ canvas {
          data-full-width-responsive="true"></ins>
     <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
     -->
-    <span class="ad-placeholder">광고 영역 (AdSense 코드 자리)</span>
   </div>
 
   <div class="search-panel" id="searchPanel">
@@ -904,7 +904,6 @@ canvas {
          data-full-width-responsive="true"></ins>
     <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
     -->
-    <span class="ad-placeholder">광고 영역 (AdSense 코드 자리)</span>
   </div>
 
   <!-- 투자 유의사항 (면책 문구) -->
