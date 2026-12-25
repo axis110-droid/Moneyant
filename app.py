@@ -215,6 +215,12 @@ def _drift_and_vol(sample):
 
 
 def compute_projection(closes, horizon=10):
+    """최근 60거래일 드리프트·변동성으로 ±1σ 통계 밴드(base/bull/bear)를 계산합니다.
+
+    차트의 미래 캔들은 `compute_analog_patterns`가 만드는 과거 유사 패턴의
+    실제 이후 경로(중앙값·P25~P75)를 쓰고, 이 ±1σ 밴드는 백테스트 검증과
+    비교용 보조 토글에만 사용합니다. (가짜 사인파 캔들은 제거했습니다.)
+    """
     # Use last 60 trading days log returns for drift & volatility cone
     sample = closes[-60:] if len(closes) >= 60 else closes
     damped_drift, vol = _drift_and_vol(sample)
@@ -232,41 +238,48 @@ def compute_projection(closes, horizon=10):
         bull.append(round(last_price * math.exp(damped_drift * t + 1.0 * spread), 2))
         bear.append(round(last_price * math.exp(damped_drift * t - 1.0 * spread), 2))
 
-    # Deterministic scenario candles following the damped drift with realistic pullback waves
-    # Uses recent volatility & a mild deterministic oscillation anchored to the last close -> base[-1]
-    prev_close = last_price
-    candles = []
-    phase = 0.7 if damped_drift >= 0 else 2.2
-    for t in range(1, horizon + 1):
-        center = base[t - 1]
-        fade = math.sin(math.pi * t / horizon)
-        wave = math.sin(t * 1.45 + phase) * vol * 0.65 * fade
-        target_close = center * math.exp(wave)
-        o = prev_close
-        c = target_close
-        wick_up = abs(math.cos(t * 1.9 + phase)) * vol * 0.45 + vol * 0.15
-        wick_dn = abs(math.sin(t * 2.3 + phase)) * vol * 0.45 + vol * 0.15
-        hi = max(o, c) * (1.0 + wick_up)
-        lo = min(o, c) * max(0.5, 1.0 - wick_dn)
-        candles.append({
-            "o": round(o, 2),
-            "h": round(hi, 2),
-            "l": round(lo, 2),
-            "c": round(c, 2),
-        })
-        prev_close = c
-
     return {
         "horizon": horizon,
         "daily_vol_pct": round(vol * 100, 2),
         "base": base,
         "bull": bull,
         "bear": bear,
-        "candles": candles,
         "end_base_pct": round((base[-1] / last_price - 1) * 100, 2),
         "end_bull_pct": round((bull[-1] / last_price - 1) * 100, 2),
         "end_bear_pct": round((bear[-1] / last_price - 1) * 100, 2),
     }
+
+
+def _percentile(sorted_vals, p):
+    """정렬된 값 리스트의 p(0~1) 분위수. 표본이 없으면 None. 선형 보간(numpy 기본) 방식."""
+    n = len(sorted_vals)
+    if n == 0:
+        return None
+    if n == 1:
+        return sorted_vals[0]
+    k = (n - 1) * p
+    f = int(math.floor(k))
+    c = int(math.ceil(k))
+    if f == c:
+        return sorted_vals[f]
+    return sorted_vals[f] * (c - k) + sorted_vals[c] * (k - f)
+
+
+def _drift_fallback_path(projection, last_price):
+    """표본이 부족한 종목용 대체 경로: ±1σ 통계 밴드(base/bull/bear)로 캔들을 구성합니다."""
+    if not projection:
+        return None, None, None, None
+    base, bull, bear = projection["base"], projection["bull"], projection["bear"]
+    candles = []
+    prev = last_price
+    for t in range(len(base)):
+        o = round(prev, 2)
+        c = base[t]
+        h = max(bull[t], o, c)
+        l = min(bear[t], o, c)
+        candles.append({"o": o, "h": round(h, 2), "l": round(l, 2), "c": c})
+        prev = c
+    return list(base), list(bear), list(bull), candles
 
 
 def round_list(lst, digits=2):
@@ -308,18 +321,28 @@ def _pearson_corr(a, b):
     return num / den
 
 
-def compute_analog_patterns(closes, horizon=10, window=20, top_k=12, dates=None):
-    """과거 유사 구간 패턴 매칭.
+def compute_analog_patterns(closes, horizon=10, window=20, top_k=12, dates=None, highs=None, lows=None):
+    """과거 유사 구간 패턴 매칭 + 상위 K개 유사 패턴의 '실제 이후 경로' 집계.
 
     최근 `window`거래일 종가 곡선을 시작가 대비로 정규화해 두고, 현재 구간과
     겹치지 않는 과거 구간들(그리고 그 뒤 `horizon`거래일 결과가 이미 있는 구간)과
     피어슨 상관계수를 계산해 상위 `top_k`개의 실제 결과를 통계로 요약합니다.
     탐색 풀은 조회된 전체 시계열(최대 약 3년치)이며, 실제 탐색 구간·후보 수를 함께 돌려줍니다.
+
+    상위 유사 구간 K개의 종료 시점(현재 위치) 대비 이후 1..horizon거래일 실제 경로를
+    일자별로 모아(종가·고가·저가 비율), 현재 종가(last_price)에 곱해 차트용 경로를 만듭니다:
+      - median_path: 일자별 종가 중앙값(P50) 가격 경로
+      - p25_path / p75_path: 일자별 종가 하위 25% / 상위 75% 가격 밴드
+      - candles: 시가=전일 중앙값, 종가=당일 중앙값, 고가·저가=실제 패턴들의 일자별
+        고가·저가 중앙값(최소한 봉 몸통은 감싸도록 보정)으로 만든 궤적 캔들
+    표본이 3개 미만인 초신규 상장 종목은 경로를 만들지 않고(path_available=False)
+    호출부에서 드리프트 밴드 폴백으로 처리합니다.
     """
     n = len(closes)
     empty = {
         "horizon": horizon,
         "window": window,
+        "top_k": top_k,
         "samples": 0,
         "avg_similarity": None,
         "up_probability": None,
@@ -333,6 +356,12 @@ def compute_analog_patterns(closes, horizon=10, window=20, top_k=12, dates=None)
         "pool_months": None,
         "pool_trading_days": n if dates else None,
         "candidates": 0,
+        "path_available": False,
+        "median_path": None,
+        "p25_path": None,
+        "p75_path": None,
+        "candles": None,
+        "median_end_price": None,
     }
     if n < window + 5 or window < 3 or horizon < 1:
         return empty
@@ -388,9 +417,10 @@ def compute_analog_patterns(closes, horizon=10, window=20, top_k=12, dates=None)
     pool_start = dates[0] if dates else None
     pool_end = dates[max_s + window - 1] if dates and max_s + window - 1 < len(dates) else None
 
-    return {
+    result = {
         "horizon": horizon,
         "window": window,
+        "top_k": top_k,
         "samples": k,
         "avg_similarity": round(sum(t[0] for t in top) / k, 3),
         "up_probability": round(up_count / k * 100.0, 1),
@@ -404,7 +434,67 @@ def compute_analog_patterns(closes, horizon=10, window=20, top_k=12, dates=None)
         "pool_months": _months_between(pool_start, pool_end),
         "pool_trading_days": n,
         "candidates": len(scored),
+        "path_available": False,
+        "median_path": None,
+        "p25_path": None,
+        "p75_path": None,
+        "candles": None,
+        "median_end_price": None,
     }
+
+    # 표본이 3개 미만이면 경로를 만들지 않음(호출부에서 드리프트 밴드 폴백)
+    if k < 3:
+        return result
+
+    last_price = closes[-1]
+    use_hl = bool(highs and lows and len(highs) == n and len(lows) == n)
+
+    rel_c = [[] for _ in range(horizon)]
+    rel_h = [[] for _ in range(horizon)]
+    rel_l = [[] for _ in range(horizon)]
+    for _, end_idx, _ in top:
+        base_close = closes[end_idx]
+        for t in range(1, horizon + 1):
+            j = end_idx + t
+            c_ratio = closes[j] / base_close
+            rel_c[t - 1].append(c_ratio)
+            if use_hl and highs[j] is not None and lows[j] is not None:
+                rel_h[t - 1].append(highs[j] / base_close)
+                rel_l[t - 1].append(lows[j] / base_close)
+            else:
+                rel_h[t - 1].append(c_ratio)
+                rel_l[t - 1].append(c_ratio)
+
+    median_path, p25_path, p75_path, candles = [], [], [], []
+    prev_close = last_price
+    for t in range(horizon):
+        s_close = sorted(rel_c[t])
+        med = _percentile(s_close, 0.50)
+        p25 = _percentile(s_close, 0.25)
+        p75 = _percentile(s_close, 0.75)
+        c_px = round(last_price * med, 2)
+        median_path.append(c_px)
+        p25_path.append(round(last_price * p25, 2))
+        p75_path.append(round(last_price * p75, 2))
+
+        o_px = round(prev_close, 2)
+        hi_px = round(last_price * _percentile(sorted(rel_h[t]), 0.50), 2)
+        lo_px = round(last_price * _percentile(sorted(rel_l[t]), 0.50), 2)
+        # 고가·저가는 최소한 봉 몸통(시가·종가)을 감싸도록 보정
+        hi_px = max(hi_px, o_px, c_px)
+        lo_px = min(lo_px, o_px, c_px)
+        candles.append({"o": o_px, "h": hi_px, "l": lo_px, "c": c_px})
+        prev_close = c_px
+
+    result["path_available"] = True
+    result["median_path"] = median_path
+    result["p25_path"] = p25_path
+    result["p75_path"] = p75_path
+    result["candles"] = candles
+    result["median_end_price"] = median_path[-1]
+    # 카드의 중앙값 수익률을 차트 마지막 날 캔들 종가(median_path[-1])와 같은 값에서 계산해 일치시킴
+    result["median_return_pct"] = round((median_path[-1] / last_price - 1.0) * 100.0, 2)
+    return result
 
 
 def compute_backtest(closes, horizon=10, max_samples=BACKTEST_MAX_SAMPLES, dates=None):
@@ -483,8 +573,8 @@ def fetch_and_analyze(symbol, range_key="6mo", horizon=DEFAULT_HORIZON):
     if range_key not in DISPLAY_BARS:
         range_key = "6mo"
     horizon = normalize_horizon(horizon)
-    # horizon·분석 데이터 기간(v4: 3년 조회·504회 백테스트)을 캐시 키에 반영해 구버전 캐시와 섞이지 않게 함
-    cache_key = f"analyze_v4:{symbol}:{range_key}:h{horizon}"
+    # horizon·유사 패턴 실제 경로(v5)를 캐시 키에 반영해 구버전 캐시와 섞이지 않게 함
+    cache_key = f"analyze_v5:{symbol}:{range_key}:h{horizon}"
     cached = get_cache(cache_key, ttl=300)
     if cached:
         return cached
@@ -535,8 +625,23 @@ def fetch_and_analyze(symbol, range_key="6mo", horizon=DEFAULT_HORIZON):
     rsi14 = rsi(closes, 14)
     macd_line, macd_sig, macd_hist = macd(closes, 12, 26, 9)
     projection = compute_projection(closes, horizon=horizon)
-    analog = compute_analog_patterns(closes, horizon=horizon, dates=dates)
+    analog = compute_analog_patterns(closes, horizon=horizon, dates=dates, highs=highs, lows=lows)
     backtest = compute_backtest(closes, horizon=horizon, dates=dates)
+
+    # 차트 미래 영역: 기본은 과거 유사 패턴 실제 경로(analog),
+    # 표본이 3개 미만인 초신규 종목만 드리프트 ±1σ 밴드로 폴백
+    projection_source = "analog" if analog.get("path_available") else "drift_fallback"
+    if projection_source == "drift_fallback":
+        if projection:
+            fb_med, fb_p25, fb_p75, fb_candles = _drift_fallback_path(projection, closes[-1])
+            analog["median_path"] = fb_med
+            analog["p25_path"] = fb_p25
+            analog["p75_path"] = fb_p75
+            analog["candles"] = fb_candles
+            analog["median_end_price"] = fb_med[-1] if fb_med else None
+        analog["fallback"] = True
+    else:
+        analog["fallback"] = False
 
     last_c = closes[-1]
     prev_c = closes[-2] if len(closes) >= 2 else last_c
@@ -664,6 +769,7 @@ def fetch_and_analyze(symbol, range_key="6mo", horizon=DEFAULT_HORIZON):
             "months": _months_between(dates[0], dates[-1]),
         },
         "projection": projection,
+        "projection_source": projection_source,
         "analog": analog,
         "backtest": backtest,
         "series": {
@@ -889,7 +995,7 @@ a { color: var(--link); }
     <p>서비스는 만 14세 미만 아동을 대상으로 하지 않으며, 아동으로부터 고의로 개인정보를 수집하지 않습니다.</p>
 
     <h2>8. 투자 정보에 관한 안내</h2>
-    <p>서비스가 제공하는 10·20거래일 시나리오 예측은 최근 60일 변동성·추세 기반의 통계적 참고 자료이며, 실제 주가 보장이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 이용자 본인에게 있습니다.</p>
+    <p>서비스가 제공하는 10·20거래일 시나리오 예측은 과거 유사 패턴의 실제 이후 경로와 최근 60일 변동성·추세를 참고해 계산한 통계적 참고 자료이며, 실제 주가 보장이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 이용자 본인에게 있습니다.</p>
 
     <h2>9. 개인정보처리방침의 변경</h2>
     <p>본 방침은 관련 법령이나 서비스 내용의 변경에 따라 개정될 수 있으며, 개정 시 본 페이지에 변경 내용과 시행일을 게시합니다.</p>

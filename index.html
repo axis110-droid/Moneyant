@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="description" content="국내·해외 주식과 주요 지수의 차트, 이동평균선·RSI·MACD·볼린저 밴드, 향후 10·20거래일 통계 시나리오를 확인하는 무료 주식 차트 분석 도구입니다.">
+<meta name="description" content="국내·해외 주식과 주요 지수의 차트, 이동평균선·RSI·MACD·볼린저 밴드, 과거 유사 패턴의 실제 이후 경로로 그린 10·20거래일 예측 시나리오를 확인하는 무료 주식 차트 분석 도구입니다.">
 <title>주식 차트 분석기</title>
 <!-- ============================================================
      [Google AdSense 1/2] 사이트 소유 확인·광고 스크립트 (head)
@@ -440,6 +440,26 @@ canvas {
   color: var(--quiet);
   font-weight: 600;
 }
+/* 차트 미래 영역(과거 유사 패턴 실제 경로) 설명줄 */
+.future-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--quiet);
+  font-weight: 500;
+}
+.future-note .fn-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 3px;
+  border-radius: 2px;
+  border: 1px solid var(--proj-line);
+  background: var(--proj-bg);
+}
 
 /* Signal card */
 .verdict-head {
@@ -740,7 +760,10 @@ canvas {
           <span class="dot" style="background:var(--quiet)"></span>볼린저밴드
         </button>
         <button type="button" class="toggle-chip active" data-layer="proj">
-          <span class="dot" style="background:var(--proj-line)"></span><span id="projToggleLabel">10일 추세 밴드</span>
+          <span class="dot" style="background:var(--proj-line)"></span><span id="projToggleLabel">10일 유사패턴 경로</span>
+        </button>
+        <button type="button" class="toggle-chip" data-layer="stat">
+          <span class="dot" style="background:var(--quiet)"></span><span id="statToggleLabel">±1σ 통계 밴드</span>
         </button>
       </div>
 
@@ -756,6 +779,7 @@ canvas {
       <div class="canvas-box" id="priceCanvasBox">
         <canvas id="priceCanvas" height="260"></canvas>
       </div>
+      <div class="future-note" id="futureNote"><span class="fn-swatch"></span><span id="futureNoteText">미래 영역 캔들 = 과거 유사 패턴의 실제 이후 경로 중앙값 · 음영 = 상하위 25% 범위(P25~P75)</span></div>
 
       <div class="chart-label">
         <span>RSI (14) · 과매수 70 / 과매도 30</span>
@@ -778,7 +802,38 @@ canvas {
 
       <div class="card">
         <div class="verdict-head">
-          <h2 class="section-title" style="margin:0;"><span id="scenarioTitle">향후 10거래일 시나리오 밴드</span></h2>
+          <h2 class="section-title" style="margin:0;">과거 유사 패턴 기반 통계</h2>
+          <span class="badge flat" id="analogBadge">-</span>
+        </div>
+        <div class="rows" style="margin-top:6px;">
+          <div class="row">
+            <span class="k">상승 확률</span>
+            <span class="v" id="analogUp">-</span>
+          </div>
+          <div class="meter"><span id="analogUpBar"></span></div>
+          <div class="row">
+            <span class="k">평균 수익률</span>
+            <span class="v" id="analogAvg">-</span>
+          </div>
+          <div class="row">
+            <span class="k">중앙값 수익률</span>
+            <span class="v" id="analogMedian">-</span>
+          </div>
+          <div class="row">
+            <span class="k" id="analogEndLabel">차트 +10일 캔들 종가 (중앙값)</span>
+            <span class="v" id="analogEndPrice">-</span>
+          </div>
+          <div class="row">
+            <span class="k">최고 · 최저 수익률</span>
+            <span class="v" id="analogRange">-</span>
+          </div>
+        </div>
+        <p class="scen-note" id="analogNote">과거 유사 구간 통계를 계산하고 있어요.</p>
+      </div>
+
+      <div class="card">
+        <div class="verdict-head">
+          <h2 class="section-title" style="margin:0;"><span id="scenarioTitle">향후 10거래일 ±1σ 통계 밴드</span></h2>
           <span class="model-tag">변동성·추세 모델</span>
         </div>
         <div class="rows">
@@ -804,34 +859,7 @@ canvas {
             <div class="pct up" id="bullPct">-</div>
           </div>
         </div>
-        <p class="scen-note">※ 최근 60일 변동성·추세로 계산한 통계적 시나리오 밴드이며, 투자 권유가 아닙니다.</p>
-      </div>
-
-      <div class="card">
-        <div class="verdict-head">
-          <h2 class="section-title" style="margin:0;">과거 유사 패턴 기반 통계</h2>
-          <span class="badge flat" id="analogBadge">-</span>
-        </div>
-        <div class="rows" style="margin-top:6px;">
-          <div class="row">
-            <span class="k">상승 확률</span>
-            <span class="v" id="analogUp">-</span>
-          </div>
-          <div class="meter"><span id="analogUpBar"></span></div>
-          <div class="row">
-            <span class="k">평균 수익률</span>
-            <span class="v" id="analogAvg">-</span>
-          </div>
-          <div class="row">
-            <span class="k">중앙값 수익률</span>
-            <span class="v" id="analogMedian">-</span>
-          </div>
-          <div class="row">
-            <span class="k">최고 · 최저 수익률</span>
-            <span class="v" id="analogRange">-</span>
-          </div>
-        </div>
-        <p class="scen-note" id="analogNote">과거 유사 구간 통계를 계산하고 있어요.</p>
+        <p class="scen-note">※ 최근 60일 변동성·추세로 계산한 ±1σ 통계 밴드입니다. 차트의 기본 미래 영역은 위 ‘과거 유사 패턴’의 실제 이후 경로(중앙값 캔들·P25~P75 음영)를 보여 주고, 이 ±1σ 밴드는 비교용 보조 토글(±1σ 통계 밴드)로 겹쳐 볼 수 있습니다.</p>
       </div>
 
       <div class="card">
@@ -882,7 +910,7 @@ canvas {
   <!-- 투자 유의사항 (면책 문구) -->
   <section class="notice-box" aria-label="투자 유의사항">
     <h2 class="notice-title">투자 유의사항</h2>
-    <p>본 서비스의 <span id="noticeHorizon">10일</span> 시나리오 예측은 최근 60일 변동성·추세 기반의 통계적 참고 자료이며, 실제 주가 보장이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 이용자 본인에게 있습니다.</p>
+    <p>본 서비스의 <span id="noticeHorizon">10일</span> 시나리오 예측은 과거 유사 패턴의 실제 이후 경로와 최근 60일 변동성·추세를 참고해 계산한 통계적 참고 자료이며, 실제 주가 보장이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 이용자 본인에게 있습니다.</p>
   </section>
 
   <footer class="site-footer">
@@ -933,7 +961,7 @@ canvas {
   let currentRange = "6mo";
   let currentHorizon = 10;
   let chartMode = "candle";
-  let layers = { ma: true, bb: false, proj: true };
+  let layers = { ma: true, bb: false, proj: true, stat: false };
   let currentData = init.initial || null;
   let hoverIdx = null;
   // Zoom/pan viewport over [0, totalSlots - 1]
@@ -1002,12 +1030,19 @@ canvas {
     });
   }
 
+  function isFallbackPath() {
+    return !!(currentData && currentData.projection_source === "drift_fallback");
+  }
+
   function syncHorizonUI(h) {
     const horizon = Number(h) || 10;
+    const fb = isFallbackPath();
     const label = $("projToggleLabel");
-    if (label) label.textContent = `${horizon}일 추세 밴드`;
+    if (label) label.textContent = fb ? `${horizon}일 ±1σ 밴드 (표본 부족)` : `${horizon}일 유사패턴 경로`;
+    const statLabel = $("statToggleLabel");
+    if (statLabel) statLabel.textContent = `±1σ 통계 밴드`;
     const title = $("scenarioTitle");
-    if (title) title.textContent = `향후 ${horizon}거래일 시나리오 밴드`;
+    if (title) title.textContent = `향후 ${horizon}거래일 ±1σ 통계 밴드`;
     const notice = $("noticeHorizon");
     if (notice) notice.textContent = `${horizon}일`;
     const seg = $("horizonSeg");
@@ -1095,17 +1130,23 @@ canvas {
       $("bullPct").textContent = signedPct(p.end_bull_pct);
     }
 
-    // Analog pattern stats (과거 유사 구간의 실제 결과)
+    // Analog pattern stats (과거 유사 구간의 실제 이후 경로)
     const an = d.analog || { samples: 0 };
     const hasAnalog = an.samples > 0;
+    const hasPath = !!(an.candles && an.candles.length && an.median_path && an.median_path.length);
+    const isFb = d.projection_source === "drift_fallback";
     const anSpan = spanLabel(an.pool_months);
-    $("analogBadge").textContent = hasAnalog
-      ? `${an.samples}개 표본${anSpan ? ` · ${anSpan} 탐색` : ""}`
-      : "표본 부족";
+    $("analogBadge").textContent = isFb
+      ? (hasAnalog ? `표본 ${an.samples}개 · 변동성 밴드 대체` : "표본 부족 · 변동성 밴드 대체")
+      : (hasAnalog ? `${an.samples}개 표본${anSpan ? ` · ${anSpan} 탐색` : ""}` : "표본 부족");
+    $("analogEndLabel").textContent = `차트 +${currentHorizon}일 캔들 종가 (중앙값)`;
     if (hasAnalog) {
       $("analogUp").textContent = `${an.up_probability.toFixed(1)}%`;
       $("analogAvg").textContent = signedPct(an.avg_return_pct);
       $("analogMedian").textContent = signedPct(an.median_return_pct);
+      $("analogEndPrice").textContent = hasPath
+        ? `${fmtPrice(an.candles[an.candles.length - 1].c, d.currency)} (${signedPct(an.median_return_pct)})`
+        : "-";
       $("analogRange").innerHTML = `<span class="pct up">${signedPct(an.best_return_pct)}</span> <span style="color:var(--faint)">/</span> <span class="pct down">${signedPct(an.worst_return_pct)}</span>`;
       $("analogUpBar").style.width = `${Math.max(0, Math.min(100, an.up_probability))}%`;
       let poolTxt = "";
@@ -1117,14 +1158,30 @@ canvas {
       if (an.matches && an.matches.length && an.matches[0].end_date) {
         note += ` · 가장 유사한 구간 ${an.matches[0].end_date} 이후 ${signedPct(an.matches[0].return_pct)}`;
       }
+      if (hasPath && !isFb) {
+        note += ` · 차트의 미래 캔들·음영도 이 ${an.samples}곳의 실제 경로를 일자별 중앙값과 P25~P75로 묶은 것이에요`;
+      }
       $("analogNote").textContent = note + ".";
     } else {
       $("analogUp").textContent = "-";
       $("analogAvg").textContent = "-";
       $("analogMedian").textContent = "-";
+      $("analogEndPrice").textContent = hasPath ? fmtPrice(an.candles[an.candles.length - 1].c, d.currency) : "-";
       $("analogRange").textContent = "-";
       $("analogUpBar").style.width = "0%";
       $("analogNote").textContent = "유사 구간을 비교할 과거 데이터가 부족해요.";
+    }
+
+    // 차트 미래 영역 설명줄
+    const fnText = $("futureNoteText");
+    if (fnText) {
+      if (hasPath && !isFb) {
+        fnText.textContent = `차트 미래 영역 = 과거 유사 패턴 ${an.samples}곳의 실제 이후 ${an.horizon}거래일 경로 · 캔들(점선 테두리) = 일자별 중앙값 궤적 · 음영 = 상하위 25% 범위(P25~P75) · 실선 = 중앙값 경로`;
+      } else if (hasPath) {
+        fnText.textContent = `유사 패턴 표본이 3개 미만이라 차트의 미래 영역은 최근 60일 변동성·추세 ±1σ 밴드로 대신 그렸어요.`;
+      } else {
+        fnText.textContent = `유사 패턴 표본이 부족해 미래 경로를 그리지 않았어요.`;
+      }
     }
 
     // Backtest stats (같은 모델을 과거 구간에 실제 적용한 적중률)
@@ -1141,7 +1198,7 @@ canvas {
       $("btBandBar").style.width = `${Math.max(0, Math.min(100, bt.band_hit_rate))}%`;
       const diff = bt.band_hit_rate - bt.theoretical_band_rate;
       const diffTxt = `${diff >= 0 ? "+" : ""}${diff.toFixed(1)}%p`;
-      $("btNote").textContent = `최근 ${btSpan ? btSpan + " " : ""}구간(${bt.period_start} ~ ${bt.period_end})의 매 거래일 같은 모델로 ${bt.horizon}거래일 뒤를 예측해 실제 종가와 비교했어요(총 ${bt.samples}개 거래일). ±1σ 이론값 ${bt.theoretical_band_rate}% 대비 ${diffTxt} · 보정 없는 실제 결과입니다.`;
+      $("btNote").textContent = `최근 ${btSpan ? btSpan + " " : ""}구간(${bt.period_start} ~ ${bt.period_end})의 매 거래일 최근 60일 변동성·추세 모델(±1σ 밴드)로 ${bt.horizon}거래일 뒤를 예측해 실제 종가와 비교했어요(총 ${bt.samples}개 거래일). ±1σ 이론값 ${bt.theoretical_band_rate}% 대비 ${diffTxt} · 보정 없는 실제 결과입니다.`;
     } else {
       $("btDir").textContent = "-";
       $("btBand").textContent = "-";
@@ -1189,10 +1246,20 @@ canvas {
     return { ctx, w: widthCss, h: heightCss };
   }
 
+  // 미래 영역에 그릴 수 있는 경로(유사 패턴 경로 또는 ±1σ 밴드)가 있을 때만 미래 슬롯을 연다
+  function futureHorizon(d) {
+    if (!d || !layers.proj) return 0;
+    const an = d.analog || {};
+    const hasPath = !!((an.candles && an.candles.length) || (an.median_path && an.median_path.length));
+    if (hasPath) return an.horizon || (d.projection && d.projection.horizon) || 0;
+    if (d.projection && d.projection.base) return d.projection.horizon || 0;
+    return 0;
+  }
+
   function getTotalSlots() {
     const d = currentData;
     if (!d || !d.series) return 0;
-    const projH = (layers.proj && d.projection) ? d.projection.horizon : 0;
+    const projH = futureHorizon(d);
     return d.series.closes.length + projH;
   }
 
@@ -1277,7 +1344,7 @@ canvas {
     const { ctx, w, h } = setupCanvas($("priceCanvas"), 260);
     const s = d.series;
     const n = s.closes.length;
-    const projH = (layers.proj && d.projection) ? d.projection.horizon : 0;
+    const projH = futureHorizon(d);
     const v = getView();
     updateZoomUI(v);
     const vSpan = Math.max(v.e - v.s, 1);
@@ -1303,8 +1370,21 @@ canvas {
     }
     if (projH > 0 && v.e >= n - 1) {
       const pEnd = Math.min(projH - 1, Math.ceil(v.e - n));
+      const anVals = d.analog || {};
       for (let t = 0; t <= pEnd; t++) {
-        vals.push(d.projection.bull[t], d.projection.bear[t]);
+        if (layers.proj) {
+          if (anVals.p25_path && anVals.p25_path[t] !== undefined && anVals.p75_path && anVals.p75_path[t] !== undefined) {
+            vals.push(anVals.p25_path[t], anVals.p75_path[t]);
+          }
+          if (anVals.candles && anVals.candles[t]) {
+            vals.push(anVals.candles[t].h, anVals.candles[t].l);
+          } else if (d.projection) {
+            vals.push(d.projection.bull[t], d.projection.bear[t]);
+          }
+        }
+        if (layers.stat && d.projection) {
+          vals.push(d.projection.bull[t], d.projection.bear[t]);
+        }
       }
     }
     if (!vals.length) vals = [s.lows[n - 1], s.highs[n - 1]];
@@ -1345,11 +1425,19 @@ canvas {
     ctx.rect(padL, padT - 2, cw, ch + 4);
     ctx.clip();
 
-    // Projection cone
+    // Future area: 과거 유사 패턴의 실제 이후 경로 (음영 P25~P75 · 중앙값 실선 · 궤적 캔들)
+    // 표본이 3개 미만인 종목만 ±1σ 드리프트 밴드로 대체(projection_source = drift_fallback)
     if (projH > 0) {
       const p = d.projection;
+      const an = d.analog || {};
+      const isFb = d.projection_source === "drift_fallback";
       const xStart = xOf(n - 1);
       const yStart = yOf(s.closes[n - 1]);
+      const projCol = getCss("--proj-line");
+      const hiPath = (an.p75_path && an.p75_path.length === projH) ? an.p75_path : (p ? p.bull : null);
+      const loPath = (an.p25_path && an.p25_path.length === projH) ? an.p25_path : (p ? p.bear : null);
+      const midPath = (an.median_path && an.median_path.length === projH) ? an.median_path : (p ? p.base : null);
+      const projCandles = (an.candles && an.candles.length) ? an.candles : null;
 
       // Vertical separator
       ctx.save();
@@ -1361,38 +1449,41 @@ canvas {
       ctx.stroke();
       ctx.restore();
 
-      // Label tag above projection area
+      // Label tag above the future area (right-aligned so it stays inside the plot)
       ctx.save();
-      ctx.fillStyle = getCss("--proj-line");
+      ctx.fillStyle = projCol;
       ctx.font = "600 10px Pretendard, system-ui, sans-serif";
-      ctx.textAlign = "left";
+      ctx.textAlign = "right";
       ctx.textBaseline = "top";
-      ctx.fillText("시나리오 예측 (참고용)", xStart + 5, padT + 2);
+      ctx.fillText(isFb ? "±1σ 변동성 밴드 (표본 부족 대체)" : `유사 패턴 ${an.samples || 0}곳 실제 경로 (참고용)`, w - padR - 4, padT + 2);
       ctx.restore();
 
-      // Shaded cone
-      ctx.fillStyle = getCss("--proj-bg");
-      ctx.beginPath();
-      ctx.moveTo(xStart, yStart);
-      for (let t = 0; t < projH; t++) ctx.lineTo(xOf(n + t), yOf(p.bull[t]));
-      for (let t = projH - 1; t >= 0; t--) ctx.lineTo(xOf(n + t), yOf(p.bear[t]));
-      ctx.closePath();
-      ctx.fill();
+      // P25~P75 band (배경 음영)
+      if (hiPath && loPath) {
+        ctx.fillStyle = getCss("--proj-bg");
+        ctx.beginPath();
+        ctx.moveTo(xStart, yStart);
+        for (let t = 0; t < projH; t++) ctx.lineTo(xOf(n + t), yOf(hiPath[t]));
+        for (let t = projH - 1; t >= 0; t--) ctx.lineTo(xOf(n + t), yOf(loPath[t]));
+        ctx.closePath();
+        ctx.fill();
+      }
 
-      // Base dashed line
-      ctx.save();
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = getCss("--proj-line");
-      ctx.globalAlpha = 0.55;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(xStart, yStart);
-      for (let t = 0; t < projH; t++) ctx.lineTo(xOf(n + t), yOf(p.base[t]));
-      ctx.stroke();
-      ctx.restore();
+      // Median path (실선)
+      if (midPath) {
+        ctx.save();
+        ctx.strokeStyle = projCol;
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 1.4;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(xStart, yStart);
+        for (let t = 0; t < projH; t++) ctx.lineTo(xOf(n + t), yOf(midPath[t]));
+        ctx.stroke();
+        ctx.restore();
+      }
 
-      // Projected scenario candlesticks (semi-transparent + dashed border to distinguish from real history)
-      const projCandles = (p.candles && p.candles.length) ? p.candles : null;
+      // 미래 캔들 = 유사 패턴들의 일자별 중앙값 궤적 (반투명 + 점선 테두리로 실적과 구분)
       if (projCandles) {
         const upCol = getCss("--up");
         const dnCol = getCss("--down");
@@ -1428,6 +1519,31 @@ canvas {
           ctx.strokeRect(px - pbw / 2, top, pbw, bodyH);
           ctx.restore();
         }
+      }
+
+      // ±1σ 통계 밴드 보조 토글 (기본 꺼짐 · 유사 패턴 경로와 겹쳐 비교)
+      if (layers.stat && p && !isFb) {
+        const statCol = getCss("--quiet");
+        ctx.save();
+        ctx.strokeStyle = statCol;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 3]);
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.moveTo(xStart, yStart);
+        for (let t = 0; t < projH; t++) ctx.lineTo(xOf(n + t), yOf(p.bull[t]));
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(xStart, yStart);
+        for (let t = 0; t < projH; t++) ctx.lineTo(xOf(n + t), yOf(p.bear[t]));
+        ctx.stroke();
+        ctx.setLineDash([5, 4]);
+        ctx.globalAlpha = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(xStart, yStart);
+        for (let t = 0; t < projH; t++) ctx.lineTo(xOf(n + t), yOf(p.base[t]));
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -1509,8 +1625,8 @@ canvas {
       let hy;
       if (hoverIdx < n) {
         hy = yOf(s.closes[hoverIdx]);
-      } else if (d.projection && d.projection.candles && d.projection.candles[hoverIdx - n]) {
-        hy = yOf(d.projection.candles[hoverIdx - n].c);
+      } else if (d.analog && d.analog.candles && d.analog.candles[hoverIdx - n]) {
+        hy = yOf(d.analog.candles[hoverIdx - n].c);
       } else if (d.projection && d.projection.base[hoverIdx - n] !== undefined) {
         hy = yOf(d.projection.base[hoverIdx - n]);
       }
@@ -1609,7 +1725,7 @@ canvas {
     const rect = canvas.getBoundingClientRect();
     const x = clientX - rect.left;
     const frac = (x - m.padL) / m.cw;
-    const projH = (layers.proj && currentData.projection) ? currentData.projection.horizon : 0;
+    const projH = futureHorizon(currentData);
     let idx = Math.round(m.vStart + frac * m.vSpan);
     idx = Math.max(0, Math.min(m.n + projH - 1, idx));
     hoverIdx = idx;
@@ -1620,11 +1736,15 @@ canvas {
       $("scrubInfo").textContent = rsi !== null ? `RSI ${rsi.toFixed(1)}` : "";
     } else {
       const t = idx - m.n;
-      const pc = currentData.projection && currentData.projection.candles && currentData.projection.candles[t];
+      const an = currentData.analog || {};
+      const isFb = currentData.projection_source === "drift_fallback";
+      const pc = an.candles && an.candles[t];
       const baseVal = currentData.projection && currentData.projection.base[t];
       const cVal = pc ? pc.c : baseVal;
-      $("scrubDate").textContent = `예상 +${t + 1}거래일 · 시나리오 ${fmtPrice(cVal, currentData.currency)}`;
-      $("scrubInfo").textContent = "참고용";
+      $("scrubDate").textContent = `예상 +${t + 1}거래일 · ${isFb ? "±1σ 기본 추세" : "유사패턴 중앙값"} ${fmtPrice(cVal, currentData.currency)}`;
+      $("scrubInfo").textContent = (an.p25_path && an.p75_path && an.p25_path[t] !== undefined)
+        ? `P25~P75 ${fmtPrice(an.p25_path[t], currentData.currency)} ~ ${fmtPrice(an.p75_path[t], currentData.currency)}`
+        : "참고용";
     }
     drawPriceChart();
   }

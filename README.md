@@ -1,6 +1,6 @@
 # 📈 주식 차트 분석기 (Stock Chart Predictor)
 
-국내·해외 주식과 주요 지수의 차트, 기술적 지표(이동평균선·RSI·MACD·볼린저 밴드), **향후 10·20거래일 통계 시나리오 밴드**, **과거 유사 패턴 통계**, **최근 백테스트 적중률**을 보여 주는 Flask 웹 서비스입니다.
+국내·해외 주식과 주요 지수의 차트, 기술적 지표(이동평균선·RSI·MACD·볼린저 밴드), **과거 유사 패턴의 실제 이후 경로로 그린 10·20거래일 미래 캔들(P25~P75 밴드)**, **과거 유사 패턴 통계**, **±1σ 통계 밴드**, **최근 백테스트 적중률**을 보여 주는 Flask 웹 서비스입니다.
 원래 미니앱으로 만들어진 소스를 Render·Railway 같은 웹 호스팅에 바로 배포할 수 있도록 정리한 패키지입니다.
 
 - 회원가입·로그인 없음
@@ -8,7 +8,7 @@
 - 시세 데이터 출처: Yahoo Finance 차트 API, 네이버 증권 공개 검색 API (별도 키 없이 호출)
 
 > ⚠️ **투자 유의사항**
-> 본 서비스의 10·20거래일 시나리오 예측은 최근 60일 변동성·추세 기반의 통계적 참고 자료이며, 실제 주가 보장이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 이용자 본인에게 있습니다.
+> 본 서비스의 10·20거래일 시나리오 예측은 과거 유사 패턴의 실제 이후 경로와 최근 60일 변동성·추세를 참고해 계산한 통계적 참고 자료이며, 실제 주가 보장이나 투자 권유가 아닙니다. 모든 투자 판단과 책임은 이용자 본인에게 있습니다.
 
 ---
 
@@ -160,11 +160,12 @@ git push -u origin main
 
 ### 예측·통계 모델 설명 (모두 `app.py`의 순수 Python 계산, 외부 유료 API 없음)
 
-- **시나리오 밴드 (변동성·추세 모델)**: 최근 60거래일 로그수익률의 평균(완화 드리프트)과 변동성(σ)으로 `horizon`거래일 뒤 기본 추세와 ±1σ 밴드를 계산합니다.
+- **차트 미래 영역 = 과거 유사 패턴 실제 경로 (기본)**: 상위 K=12개 유사 패턴의 종료 시점 대비 이후 1..`horizon`거래일 실제 경로(종가·고가·저가 비율)를 모아 현재 종가에 곱합니다. `analog.median_path`(일자별 종가 중앙값 P50), `analog.p25_path`·`analog.p75_path`(하위 25%·상위 75% 밴드), `analog.candles`(시가=전일 중앙값, 종가=당일 중앙값, 고가·저가=실제 패턴들의 일자별 고가·저가 중앙값)를 돌려주고, 차트는 이 캔들과 P25~P75 음영을 그립니다. `data.projection_source`는 `analog`입니다. 표본이 3개 미만인 초신규 종목만 아래 ±1σ 밴드로 폴백합니다(`projection_source: "drift_fallback"`, `analog.fallback: true`).
+- **±1σ 통계 밴드 (변동성·추세 모델, 보조)**: 최근 60거래일 로그수익률의 평균(완화 드리프트)과 변동성(σ)으로 `horizon`거래일 뒤 기본 추세와 ±1σ 밴드(`projection.base/bull/bear`)를 계산합니다. 차트에서는 `±1σ 통계 밴드` 토글을 켰을 때만 겹쳐 보고, 백테스트 검증에 쓰입니다.
 - **분석용 데이터 기간**: 차트 표시 기간(`range` 1mo/3mo/6mo/1y)과 무관하게, 유사 패턴·백테스트 계산에는 Yahoo Finance에서 **최대 3년치(약 750거래일)** 일봉을 조회합니다. 상장 기간이 짧은 종목은 확보 가능한 만큼만 사용합니다(`data.history`).
 - **과거 유사 패턴 기반 통계 (`analog`)**: 최근 20거래일 종가 곡선을 정규화해, 현재와 겹치지 않고 이후 `horizon`거래일 결과까지 존재하는 과거 구간들과 피어슨 상관계수를 구해 상위 12개(K=12)를 고릅니다. 그 12개 구간의 이후 `horizon`거래일 실제 수익률로 **상승 확률·평균·중앙값·최고/최저 수익률**을 계산합니다(`samples`, `avg_similarity`, `up_probability`, `avg_return_pct`, `median_return_pct`, `best_return_pct`, `worst_return_pct`, `matches`). 탐색 풀은 최대 3년치 전체이며 `pool_start`, `pool_end`, `pool_months`, `pool_trading_days`, `candidates`로 실제 탐색 구간을 함께 돌려줍니다.
 - **최근 백테스트 검증 (`backtest`)**: 최근 최대 **504거래일(약 2년)** 동안 매 거래일 시점의 최근 60거래일 데이터만으로 같은 모델을 돌려 `horizon`거래일 뒤 방향(상승/하락)과 ±1σ 밴드 적중 여부를 실제 종가와 비교합니다(`samples`, `direction_hit_rate`, `band_hit_rate`, `theoretical_band_rate`=68.0, `period_start`, `period_end`, `period_months`, `period_trading_days`, `outcome_end`). 결과는 보정 없이 그대로 표시합니다.
-- 두 통계 모두 `/api/analyze` 응답의 `data.analog`, `data.backtest`에 포함되며 `horizon`(10/20)에 따라 달라집니다. 데이터가 짧으면 `samples: 0`과 `null` 값을 돌려줍니다. 캐시 키는 `analyze_v4`입니다.
+- 위 통계는 모두 `/api/analyze` 응답의 `data.analog`, `data.projection`, `data.backtest`에 포함되며 `horizon`(10/20)에 따라 달라집니다. 데이터가 짧으면 `samples: 0`과 `null` 값을 돌려줍니다. `analog.median_return_pct`는 차트 마지막 날 캔들 종가(`analog.candles[-1].c` = `analog.median_path[-1]`)와 같은 값에서 계산해 일치합니다. 캐시 키는 `analyze_v5`입니다.
 
 ### 일반
 
