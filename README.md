@@ -161,9 +161,10 @@ git push -u origin main
 ### 예측·통계 모델 설명 (모두 `app.py`의 순수 Python 계산, 외부 유료 API 없음)
 
 - **시나리오 밴드 (변동성·추세 모델)**: 최근 60거래일 로그수익률의 평균(완화 드리프트)과 변동성(σ)으로 `horizon`거래일 뒤 기본 추세와 ±1σ 밴드를 계산합니다.
-- **과거 유사 패턴 기반 통계 (`analog`)**: 최근 20거래일 종가 곡선을 정규화해, 현재와 겹치지 않고 이후 `horizon`거래일 결과까지 존재하는 과거 구간들과 피어슨 상관계수를 구해 상위 12개(K=12)를 고릅니다. 그 12개 구간의 이후 `horizon`거래일 실제 수익률로 **상승 확률·평균·중앙값·최고/최저 수익률**을 계산합니다(`samples`, `avg_similarity`, `up_probability`, `avg_return_pct`, `median_return_pct`, `best_return_pct`, `worst_return_pct`, `matches`).
-- **최근 백테스트 검증 (`backtest`)**: 최근 최대 126거래일 동안 매 거래일 시점의 최근 60거래일 데이터만으로 같은 모델을 돌려 `horizon`거래일 뒤 방향(상승/하락)과 ±1σ 밴드 적중 여부를 실제 종가와 비교합니다(`samples`, `direction_hit_rate`, `band_hit_rate`, `theoretical_band_rate`=68.0, `period_start`, `period_end`). 결과는 보정 없이 그대로 표시합니다.
-- 두 통계 모두 `/api/analyze` 응답의 `data.analog`, `data.backtest`에 포함되며 `horizon`(10/20)에 따라 달라집니다. 데이터가 짧으면 `samples: 0`과 `null` 값을 돌려줍니다.
+- **분석용 데이터 기간**: 차트 표시 기간(`range` 1mo/3mo/6mo/1y)과 무관하게, 유사 패턴·백테스트 계산에는 Yahoo Finance에서 **최대 3년치(약 750거래일)** 일봉을 조회합니다. 상장 기간이 짧은 종목은 확보 가능한 만큼만 사용합니다(`data.history`).
+- **과거 유사 패턴 기반 통계 (`analog`)**: 최근 20거래일 종가 곡선을 정규화해, 현재와 겹치지 않고 이후 `horizon`거래일 결과까지 존재하는 과거 구간들과 피어슨 상관계수를 구해 상위 12개(K=12)를 고릅니다. 그 12개 구간의 이후 `horizon`거래일 실제 수익률로 **상승 확률·평균·중앙값·최고/최저 수익률**을 계산합니다(`samples`, `avg_similarity`, `up_probability`, `avg_return_pct`, `median_return_pct`, `best_return_pct`, `worst_return_pct`, `matches`). 탐색 풀은 최대 3년치 전체이며 `pool_start`, `pool_end`, `pool_months`, `pool_trading_days`, `candidates`로 실제 탐색 구간을 함께 돌려줍니다.
+- **최근 백테스트 검증 (`backtest`)**: 최근 최대 **504거래일(약 2년)** 동안 매 거래일 시점의 최근 60거래일 데이터만으로 같은 모델을 돌려 `horizon`거래일 뒤 방향(상승/하락)과 ±1σ 밴드 적중 여부를 실제 종가와 비교합니다(`samples`, `direction_hit_rate`, `band_hit_rate`, `theoretical_band_rate`=68.0, `period_start`, `period_end`, `period_months`, `period_trading_days`, `outcome_end`). 결과는 보정 없이 그대로 표시합니다.
+- 두 통계 모두 `/api/analyze` 응답의 `data.analog`, `data.backtest`에 포함되며 `horizon`(10/20)에 따라 달라집니다. 데이터가 짧으면 `samples: 0`과 `null` 값을 돌려줍니다. 캐시 키는 `analyze_v4`입니다.
 
 ### 일반
 

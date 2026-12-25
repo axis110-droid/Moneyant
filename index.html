@@ -958,6 +958,16 @@ canvas {
     const sign = p > 0 ? "+" : "";
     return `${sign}${p.toFixed(2)}%`;
   }
+  // 개월 수 → "3년" / "2.5년" / "8개월" 같은 짧은 기간 표기
+  function spanLabel(months) {
+    if (months === null || months === undefined || isNaN(months) || months <= 0) return "";
+    if (months >= 12) {
+      const y = months / 12;
+      const r = Math.round(y);
+      return `${Math.abs(y - r) < 0.12 ? r : y.toFixed(1)}년`;
+    }
+    return `${Math.max(1, Math.round(months))}개월`;
+  }
   function displayName(sym, fallback) {
     const found = watchlist.find(x => x.symbol === sym);
     return found ? found.name : (fallback || sym);
@@ -1088,14 +1098,22 @@ canvas {
     // Analog pattern stats (과거 유사 구간의 실제 결과)
     const an = d.analog || { samples: 0 };
     const hasAnalog = an.samples > 0;
-    $("analogBadge").textContent = hasAnalog ? `${an.samples}개 표본` : "표본 부족";
+    const anSpan = spanLabel(an.pool_months);
+    $("analogBadge").textContent = hasAnalog
+      ? `${an.samples}개 표본${anSpan ? ` · ${anSpan} 탐색` : ""}`
+      : "표본 부족";
     if (hasAnalog) {
       $("analogUp").textContent = `${an.up_probability.toFixed(1)}%`;
       $("analogAvg").textContent = signedPct(an.avg_return_pct);
       $("analogMedian").textContent = signedPct(an.median_return_pct);
       $("analogRange").innerHTML = `<span class="pct up">${signedPct(an.best_return_pct)}</span> <span style="color:var(--faint)">/</span> <span class="pct down">${signedPct(an.worst_return_pct)}</span>`;
       $("analogUpBar").style.width = `${Math.max(0, Math.min(100, an.up_probability))}%`;
-      let note = `최근 ${an.window}거래일 흐름과 비슷했던 과거 구간 ${an.samples}곳의 이후 ${an.horizon}거래일 실제 결과예요. 평균 유사도 ${an.avg_similarity.toFixed(2)}`;
+      let poolTxt = "";
+      if (an.pool_start && an.pool_end) {
+        const poolRange = anSpan ? `최근 ${anSpan}(${an.pool_start} ~ ${an.pool_end})` : `과거(${an.pool_start} ~ ${an.pool_end})`;
+        poolTxt = `${poolRange}, 후보 ${Number(an.candidates || 0).toLocaleString()}구간에서 `;
+      }
+      let note = `${poolTxt}${an.window}거래일 흐름과 비슷했던 과거 구간 ${an.samples}곳의 이후 ${an.horizon}거래일 실제 결과예요. 평균 유사도 ${an.avg_similarity.toFixed(2)}`;
       if (an.matches && an.matches.length && an.matches[0].end_date) {
         note += ` · 가장 유사한 구간 ${an.matches[0].end_date} 이후 ${signedPct(an.matches[0].return_pct)}`;
       }
@@ -1112,7 +1130,10 @@ canvas {
     // Backtest stats (같은 모델을 과거 구간에 실제 적용한 적중률)
     const bt = d.backtest || { samples: 0 };
     const hasBt = bt.samples > 0;
-    $("backtestBadge").textContent = hasBt ? `${bt.samples}회 검증` : "표본 부족";
+    const btSpan = spanLabel(bt.period_months);
+    $("backtestBadge").textContent = hasBt
+      ? `${bt.samples}회 검증${btSpan ? ` · ${btSpan}` : ""}`
+      : "표본 부족";
     if (hasBt) {
       $("btDir").textContent = `${bt.direction_hit_rate.toFixed(1)}%`;
       $("btBand").textContent = `${bt.band_hit_rate.toFixed(1)}%`;
@@ -1120,7 +1141,7 @@ canvas {
       $("btBandBar").style.width = `${Math.max(0, Math.min(100, bt.band_hit_rate))}%`;
       const diff = bt.band_hit_rate - bt.theoretical_band_rate;
       const diffTxt = `${diff >= 0 ? "+" : ""}${diff.toFixed(1)}%p`;
-      $("btNote").textContent = `최근 구간(${bt.period_start} ~ ${bt.period_end})의 매 거래일 같은 모델로 ${bt.horizon}거래일 뒤를 예측해 실제 종가와 비교했어요. ±1σ 이론값 ${bt.theoretical_band_rate}% 대비 ${diffTxt} · 보정 없는 실제 결과입니다.`;
+      $("btNote").textContent = `최근 ${btSpan ? btSpan + " " : ""}구간(${bt.period_start} ~ ${bt.period_end})의 매 거래일 같은 모델로 ${bt.horizon}거래일 뒤를 예측해 실제 종가와 비교했어요(총 ${bt.samples}개 거래일). ±1σ 이론값 ${bt.theoretical_band_rate}% 대비 ${diffTxt} · 보정 없는 실제 결과입니다.`;
     } else {
       $("btDir").textContent = "-";
       $("btBand").textContent = "-";

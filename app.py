@@ -38,12 +38,12 @@ DEFAULT_WATCHLIST = [
     {"symbol": "^IXIC", "name": "나스닥", "market": "IDX"},
 ]
 
-RANGE_MAP = {
-    "1mo": "3mo",   # fetch at least 3mo so MA60/RSI are valid
-    "3mo": "6mo",
-    "6mo": "1y",
-    "1y": "2y",
-}
+# 차트에 보여 주는 기간(range)과 별개로, 지표·유사 패턴 탐색·백테스트 계산에는
+# 항상 최대 3년치(약 750거래일) 일봉을 Yahoo Finance에서 조회합니다.
+# (상장 기간이 짧은 종목은 Yahoo가 돌려주는 만큼만 사용하고, 데이터가 짧으면 함수들이 알아서 방어합니다.)
+ANALYSIS_FETCH_RANGE = "3y"
+# 백테스트 검증 샘플 상한: 약 2년(504거래일). 3년치(~750봉)면 60거래일 워밍업 + horizon 결과 구간을 빼고도 꽉 찹니다.
+BACKTEST_MAX_SAMPLES = 504
 DISPLAY_BARS = {
     "1mo": 22,
     "3mo": 65,
@@ -273,6 +273,19 @@ def round_list(lst, digits=2):
     return [round(v, digits) if v is not None else None for v in lst]
 
 
+def _months_between(start, end):
+    """'YYYY-MM-DD' 두 날짜 사이의 개월 수(정수, 반올림). 날짜가 없거나 잘못되면 None."""
+    try:
+        d1 = datetime.strptime(start, "%Y-%m-%d")
+        d2 = datetime.strptime(end, "%Y-%m-%d")
+    except (TypeError, ValueError):
+        return None
+    days = (d2 - d1).days
+    if days < 0:
+        return None
+    return int(round(days / 30.4375))
+
+
 def _pearson_corr(a, b):
     """두 수열의 피어슨 상관계수. 분산이 0이거나 길이가 다르면 None."""
     n = len(a)
@@ -301,6 +314,7 @@ def compute_analog_patterns(closes, horizon=10, window=20, top_k=12, dates=None)
     최근 `window`거래일 종가 곡선을 시작가 대비로 정규화해 두고, 현재 구간과
     겹치지 않는 과거 구간들(그리고 그 뒤 `horizon`거래일 결과가 이미 있는 구간)과
     피어슨 상관계수를 계산해 상위 `top_k`개의 실제 결과를 통계로 요약합니다.
+    탐색 풀은 조회된 전체 시계열(최대 약 3년치)이며, 실제 탐색 구간·후보 수를 함께 돌려줍니다.
     """
     n = len(closes)
     empty = {
@@ -314,6 +328,11 @@ def compute_analog_patterns(closes, horizon=10, window=20, top_k=12, dates=None)
         "best_return_pct": None,
         "worst_return_pct": None,
         "matches": [],
+        "pool_start": None,
+        "pool_end": None,
+        "pool_months": None,
+        "pool_trading_days": n if dates else None,
+        "candidates": 0,
     }
     if n < window + 5 or window < 3 or horizon < 1:
         return empty
@@ -365,6 +384,10 @@ def compute_analog_patterns(closes, horizon=10, window=20, top_k=12, dates=None)
             "return_pct": round(ret_pct, 2),
         })
 
+    # 유사 구간 후보가 차지하는 구간: 첫 후보 시작 ~ 마지막 후보의 윈도우 끝
+    pool_start = dates[0] if dates else None
+    pool_end = dates[max_s + window - 1] if dates and max_s + window - 1 < len(dates) else None
+
     return {
         "horizon": horizon,
         "window": window,
@@ -376,14 +399,20 @@ def compute_analog_patterns(closes, horizon=10, window=20, top_k=12, dates=None)
         "best_return_pct": round(max(rets), 2),
         "worst_return_pct": round(min(rets), 2),
         "matches": matches,
+        "pool_start": pool_start,
+        "pool_end": pool_end,
+        "pool_months": _months_between(pool_start, pool_end),
+        "pool_trading_days": n,
+        "candidates": len(scored),
     }
 
 
-def compute_backtest(closes, horizon=10, max_samples=126, dates=None):
+def compute_backtest(closes, horizon=10, max_samples=BACKTEST_MAX_SAMPLES, dates=None):
     """최근 구간에 대해 현재 모델(드리프트 밴드)을 실제로 돌려 적중률을 검증.
 
     각 거래일 t마다 그 시점까지의 최근 60거래일만으로 `horizon`거래일 뒤의
     방향과 ±1σ 밴드를 예측하고, 실제 종가와 비교합니다.
+    기본 상한 `max_samples`=504(약 2년)이며, 데이터가 짧으면 있는 만큼만 검증합니다.
     """
     n = len(closes)
     empty = {
@@ -394,6 +423,9 @@ def compute_backtest(closes, horizon=10, max_samples=126, dates=None):
         "theoretical_band_rate": 68.0,
         "period_start": None,
         "period_end": None,
+        "period_months": None,
+        "period_trading_days": 0,
+        "outcome_end": None,
     }
     last_t = n - 1 - horizon
     # 최소 10개 가격(로그수익률 9개)이 있어야 모델을 돌릴 수 있음
@@ -430,30 +462,35 @@ def compute_backtest(closes, horizon=10, max_samples=126, dates=None):
     if samples == 0:
         return empty
 
+    period_start = dates[first_t] if dates and first_t < len(dates) else None
+    period_end = dates[last_t] if dates and last_t < len(dates) else None
     return {
         "horizon": horizon,
         "samples": samples,
         "direction_hit_rate": round(dir_hits / samples * 100.0, 1),
         "band_hit_rate": round(band_hits / samples * 100.0, 1),
         "theoretical_band_rate": 68.0,
-        "period_start": dates[first_t] if dates and first_t < len(dates) else None,
-        "period_end": dates[last_t] if dates and last_t < len(dates) else None,
+        "period_start": period_start,
+        "period_end": period_end,
+        "period_months": _months_between(period_start, period_end),
+        "period_trading_days": last_t - first_t + 1,
+        "outcome_end": dates[last_t + horizon] if dates and last_t + horizon < len(dates) else None,
     }
 
 
 def fetch_and_analyze(symbol, range_key="6mo", horizon=DEFAULT_HORIZON):
     symbol = symbol.strip().upper()
-    if range_key not in RANGE_MAP:
+    if range_key not in DISPLAY_BARS:
         range_key = "6mo"
     horizon = normalize_horizon(horizon)
-    # horizon을 캐시 키에 포함해 기간별 예측이 서로 섞이지 않게 함
-    cache_key = f"analyze_v3:{symbol}:{range_key}:h{horizon}"
+    # horizon·분석 데이터 기간(v4: 3년 조회·504회 백테스트)을 캐시 키에 반영해 구버전 캐시와 섞이지 않게 함
+    cache_key = f"analyze_v4:{symbol}:{range_key}:h{horizon}"
     cached = get_cache(cache_key, ttl=300)
     if cached:
         return cached
 
-    fetch_range = RANGE_MAP[range_key]
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={fetch_range}&interval=1d"
+    # 표시 기간과 무관하게 유사 패턴·백테스트용으로 최대 3년치 일봉을 조회
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={ANALYSIS_FETCH_RANGE}&interval=1d"
     r = requests.get(url, headers=HEADERS, timeout=8)
     if r.status_code != 200:
         raise ValueError(f"종목 데이터를 불러오지 못했어요 ({symbol})")
@@ -620,6 +657,12 @@ def fetch_and_analyze(symbol, range_key="6mo", horizon=DEFAULT_HORIZON):
         "resistance_60": round(win60_high, 2),
         "vol_ratio": round(vol_ratio, 2),
         "latest_rsi": round(last_rsi, 1) if last_rsi is not None else None,
+        "history": {
+            "start": dates[0],
+            "end": dates[-1],
+            "trading_days": len(dates),
+            "months": _months_between(dates[0], dates[-1]),
+        },
         "projection": projection,
         "analog": analog,
         "backtest": backtest,
