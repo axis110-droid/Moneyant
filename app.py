@@ -196,22 +196,30 @@ def macd(values, fast=12, slow=26, signal=9):
     return line, sig, hist
 
 
-def compute_projection(closes, horizon=10):
-    # Use last 60 trading days log returns for drift & volatility cone
-    sample = closes[-60:] if len(closes) >= 60 else closes
+def _drift_and_vol(sample):
+    """가격 리스트로 (완화된 일간 드리프트, 일간 변동성)을 계산. 데이터가 부족하면 (None, None)."""
     if len(sample) < 10:
-        return None
+        return None, None
     log_rets = []
     for i in range(1, len(sample)):
         if sample[i - 1] > 0 and sample[i] > 0:
             log_rets.append(math.log(sample[i] / sample[i - 1]))
     if len(log_rets) < 5:
-        return None
+        return None, None
     mean_ret = sum(log_rets) / len(log_rets)
     var = sum((r - mean_ret) ** 2 for r in log_rets) / max(len(log_rets) - 1, 1)
     vol = math.sqrt(var)
     # Damp drift slightly so projections don't look wildly exaggerated
     damped_drift = max(min(mean_ret * 0.5, 0.008), -0.008)
+    return damped_drift, vol
+
+
+def compute_projection(closes, horizon=10):
+    # Use last 60 trading days log returns for drift & volatility cone
+    sample = closes[-60:] if len(closes) >= 60 else closes
+    damped_drift, vol = _drift_and_vol(sample)
+    if damped_drift is None:
+        return None
 
     last_price = closes[-1]
     base = []
@@ -228,7 +236,7 @@ def compute_projection(closes, horizon=10):
     # Uses recent volatility & a mild deterministic oscillation anchored to the last close -> base[-1]
     prev_close = last_price
     candles = []
-    phase = 0.7 if mean_ret >= 0 else 2.2
+    phase = 0.7 if damped_drift >= 0 else 2.2
     for t in range(1, horizon + 1):
         center = base[t - 1]
         fade = math.sin(math.pi * t / horizon)
@@ -263,6 +271,174 @@ def compute_projection(closes, horizon=10):
 
 def round_list(lst, digits=2):
     return [round(v, digits) if v is not None else None for v in lst]
+
+
+def _pearson_corr(a, b):
+    """두 수열의 피어슨 상관계수. 분산이 0이거나 길이가 다르면 None."""
+    n = len(a)
+    if n < 3 or len(b) != n:
+        return None
+    ma = sum(a) / n
+    mb = sum(b) / n
+    num = 0.0
+    da = 0.0
+    db = 0.0
+    for x, y in zip(a, b):
+        dx = x - ma
+        dy = y - mb
+        num += dx * dy
+        da += dx * dx
+        db += dy * dy
+    den = math.sqrt(da * db)
+    if den <= 1e-12:
+        return None
+    return num / den
+
+
+def compute_analog_patterns(closes, horizon=10, window=20, top_k=12, dates=None):
+    """과거 유사 구간 패턴 매칭.
+
+    최근 `window`거래일 종가 곡선을 시작가 대비로 정규화해 두고, 현재 구간과
+    겹치지 않는 과거 구간들(그리고 그 뒤 `horizon`거래일 결과가 이미 있는 구간)과
+    피어슨 상관계수를 계산해 상위 `top_k`개의 실제 결과를 통계로 요약합니다.
+    """
+    n = len(closes)
+    empty = {
+        "horizon": horizon,
+        "window": window,
+        "samples": 0,
+        "avg_similarity": None,
+        "up_probability": None,
+        "avg_return_pct": None,
+        "median_return_pct": None,
+        "best_return_pct": None,
+        "worst_return_pct": None,
+        "matches": [],
+    }
+    if n < window + 5 or window < 3 or horizon < 1:
+        return empty
+
+    cur = closes[n - window:]
+    if cur[0] <= 0:
+        return empty
+    cur_norm = [v / cur[0] for v in cur]
+
+    # 후보 구간 시작 s: [s, s+window-1] 이 현재 구간 [n-window, n-1]과 겹치지 않고,
+    # 결과 지수 s+window-1+horizon 이 데이터 안에 있어야 함.
+    max_s = min(n - window - horizon, n - 2 * window)
+    if max_s < 0:
+        return empty
+
+    scored = []
+    for s in range(max_s + 1):
+        first = closes[s]
+        if first <= 0:
+            continue
+        hist_norm = [v / first for v in closes[s:s + window]]
+        corr = _pearson_corr(cur_norm, hist_norm)
+        if corr is None:
+            continue
+        end_idx = s + window - 1
+        exit_idx = end_idx + horizon
+        if exit_idx >= n or closes[end_idx] <= 0:
+            continue
+        ret_pct = (closes[exit_idx] / closes[end_idx] - 1.0) * 100.0
+        scored.append((corr, end_idx, ret_pct))
+
+    if not scored:
+        return empty
+
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    top = scored[:top_k]
+    k = len(top)
+    rets = [t[2] for t in top]
+    rets_sorted = sorted(rets)
+    mid = k // 2
+    median = rets_sorted[mid] if k % 2 == 1 else (rets_sorted[mid - 1] + rets_sorted[mid]) / 2.0
+    up_count = sum(1 for r in rets if r > 0)
+
+    matches = []
+    for corr, end_idx, ret_pct in top[:5]:
+        matches.append({
+            "end_date": dates[end_idx] if dates and end_idx < len(dates) else None,
+            "similarity": round(corr, 3),
+            "return_pct": round(ret_pct, 2),
+        })
+
+    return {
+        "horizon": horizon,
+        "window": window,
+        "samples": k,
+        "avg_similarity": round(sum(t[0] for t in top) / k, 3),
+        "up_probability": round(up_count / k * 100.0, 1),
+        "avg_return_pct": round(sum(rets) / k, 2),
+        "median_return_pct": round(median, 2),
+        "best_return_pct": round(max(rets), 2),
+        "worst_return_pct": round(min(rets), 2),
+        "matches": matches,
+    }
+
+
+def compute_backtest(closes, horizon=10, max_samples=126, dates=None):
+    """최근 구간에 대해 현재 모델(드리프트 밴드)을 실제로 돌려 적중률을 검증.
+
+    각 거래일 t마다 그 시점까지의 최근 60거래일만으로 `horizon`거래일 뒤의
+    방향과 ±1σ 밴드를 예측하고, 실제 종가와 비교합니다.
+    """
+    n = len(closes)
+    empty = {
+        "horizon": horizon,
+        "samples": 0,
+        "direction_hit_rate": None,
+        "band_hit_rate": None,
+        "theoretical_band_rate": 68.0,
+        "period_start": None,
+        "period_end": None,
+    }
+    last_t = n - 1 - horizon
+    # 최소 10개 가격(로그수익률 9개)이 있어야 모델을 돌릴 수 있음
+    if last_t < 10:
+        return empty
+    first_t = max(10, last_t - (max_samples - 1))
+
+    dir_hits = 0
+    band_hits = 0
+    samples = 0
+    for t in range(first_t, last_t + 1):
+        sample = closes[max(0, t - 59):t + 1]
+        drift, vol = _drift_and_vol(sample)
+        if drift is None or vol is None:
+            continue
+        last_price = closes[t]
+        actual = closes[t + horizon]
+        if last_price <= 0:
+            continue
+        pred_ret = drift * horizon
+        spread = vol * math.sqrt(horizon)
+        low = last_price * math.exp(pred_ret - spread)
+        high = last_price * math.exp(pred_ret + spread)
+        if pred_ret > 0:
+            dir_hits += 1 if actual > last_price else 0
+        elif pred_ret < 0:
+            dir_hits += 1 if actual < last_price else 0
+        else:
+            dir_hits += 1 if actual == last_price else 0
+        if low <= actual <= high:
+            band_hits += 1
+        samples += 1
+
+    if samples == 0:
+        return empty
+
+    return {
+        "horizon": horizon,
+        "samples": samples,
+        "direction_hit_rate": round(dir_hits / samples * 100.0, 1),
+        "band_hit_rate": round(band_hits / samples * 100.0, 1),
+        "theoretical_band_rate": 68.0,
+        "period_start": dates[first_t] if dates and first_t < len(dates) else None,
+        "period_end": dates[last_t] if dates and last_t < len(dates) else None,
+    }
 
 
 def fetch_and_analyze(symbol, range_key="6mo", horizon=DEFAULT_HORIZON):
@@ -322,6 +498,8 @@ def fetch_and_analyze(symbol, range_key="6mo", horizon=DEFAULT_HORIZON):
     rsi14 = rsi(closes, 14)
     macd_line, macd_sig, macd_hist = macd(closes, 12, 26, 9)
     projection = compute_projection(closes, horizon=horizon)
+    analog = compute_analog_patterns(closes, horizon=horizon, dates=dates)
+    backtest = compute_backtest(closes, horizon=horizon, dates=dates)
 
     last_c = closes[-1]
     prev_c = closes[-2] if len(closes) >= 2 else last_c
@@ -443,6 +621,8 @@ def fetch_and_analyze(symbol, range_key="6mo", horizon=DEFAULT_HORIZON):
         "vol_ratio": round(vol_ratio, 2),
         "latest_rsi": round(last_rsi, 1) if last_rsi is not None else None,
         "projection": projection,
+        "analog": analog,
+        "backtest": backtest,
         "series": {
             "dates": dates[-n:],
             "opens": opens[-n:],

@@ -1,6 +1,6 @@
 # 📈 주식 차트 분석기 (Stock Chart Predictor)
 
-국내·해외 주식과 주요 지수의 차트, 기술적 지표(이동평균선·RSI·MACD·볼린저 밴드), 그리고 **향후 10·20거래일 통계 시나리오**(예측 기간 선택)를 보여 주는 Flask 웹 서비스입니다.
+국내·해외 주식과 주요 지수의 차트, 기술적 지표(이동평균선·RSI·MACD·볼린저 밴드), **향후 10·20거래일 통계 시나리오 밴드**, **과거 유사 패턴 통계**, **최근 백테스트 적중률**을 보여 주는 Flask 웹 서비스입니다.
 원래 미니앱으로 만들어진 소스를 Render·Railway 같은 웹 호스팅에 바로 배포할 수 있도록 정리한 패키지입니다.
 
 - 회원가입·로그인 없음
@@ -17,7 +17,7 @@
 | 파일 | 설명 |
 | --- | --- |
 | `app.py` | Flask 백엔드. `/`(index.html 서빙), `/privacy`, `/health`, `/api/load`, `/api/analyze`, `/api/search` 라우트와 지표·시나리오 계산 로직 |
-| `index.html` | 프런트엔드 (차트·확대/축소·10/20일 시나리오 캔들·종목 검색). AdSense 코드 자리와 투자 유의사항 포함 |
+| `index.html` | 프런트엔드 (차트·확대/축소·10/20일 시나리오 밴드·유사 패턴·백테스트 카드·종목 검색). AdSense 코드 자리와 투자 유의사항 포함 |
 | `requirements.txt` | 필요한 파이썬 패키지 (`Flask`, `requests`, `gunicorn`) |
 | `Procfile` | Railway·Heroku 형식 실행 명령 |
 | `render.yaml` | Render Blueprint(무료 웹 서비스) 자동 배포 설정 |
@@ -158,6 +158,15 @@ git push -u origin main
 
 ## 8. 참고 사항
 
+### 예측·통계 모델 설명 (모두 `app.py`의 순수 Python 계산, 외부 유료 API 없음)
+
+- **시나리오 밴드 (변동성·추세 모델)**: 최근 60거래일 로그수익률의 평균(완화 드리프트)과 변동성(σ)으로 `horizon`거래일 뒤 기본 추세와 ±1σ 밴드를 계산합니다.
+- **과거 유사 패턴 기반 통계 (`analog`)**: 최근 20거래일 종가 곡선을 정규화해, 현재와 겹치지 않고 이후 `horizon`거래일 결과까지 존재하는 과거 구간들과 피어슨 상관계수를 구해 상위 12개(K=12)를 고릅니다. 그 12개 구간의 이후 `horizon`거래일 실제 수익률로 **상승 확률·평균·중앙값·최고/최저 수익률**을 계산합니다(`samples`, `avg_similarity`, `up_probability`, `avg_return_pct`, `median_return_pct`, `best_return_pct`, `worst_return_pct`, `matches`).
+- **최근 백테스트 검증 (`backtest`)**: 최근 최대 126거래일 동안 매 거래일 시점의 최근 60거래일 데이터만으로 같은 모델을 돌려 `horizon`거래일 뒤 방향(상승/하락)과 ±1σ 밴드 적중 여부를 실제 종가와 비교합니다(`samples`, `direction_hit_rate`, `band_hit_rate`, `theoretical_band_rate`=68.0, `period_start`, `period_end`). 결과는 보정 없이 그대로 표시합니다.
+- 두 통계 모두 `/api/analyze` 응답의 `data.analog`, `data.backtest`에 포함되며 `horizon`(10/20)에 따라 달라집니다. 데이터가 짧으면 `samples: 0`과 `null` 값을 돌려줍니다.
+
+### 일반
+
 - Yahoo Finance API는 공식 유료 API가 아닌 공개 엔드포인트라서, 간헐적으로 응답이 지연되거나 일시 차단될 수 있습니다. 이때는 잠시 후 다시 시도하면 됩니다.
-- 기술적 지표·시나리오 계산은 모두 `app.py` 안에서 처리하며 외부 유료 API나 키를 사용하지 않습니다.
+- 기술적 지표·시나리오·유사 패턴·백테스트 계산은 모두 `app.py` 안에서 처리하며 외부 유료 API나 키를 사용하지 않습니다.
 - 무료 호스팅 인스턴스는 파일 시스템이 임시(ephemeral)이므로 재배포·재시작 시 `stock_cache.db`가 새로 만들어집니다.

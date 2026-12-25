@@ -603,6 +603,39 @@ canvas {
   line-height: 1.5;
   color: var(--faint);
 }
+.model-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--proj-bg);
+  color: var(--proj-line);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.meter {
+  margin: -6px 0 10px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.meter > span {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--key);
+  transition: width 220ms ease-out;
+}
+#analogUpBar { background: var(--proj-line); }
+.sub-k {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--faint);
+  font-weight: 500;
+}
 
 /* 푸터 */
 .site-footer {
@@ -744,7 +777,10 @@ canvas {
       </div>
 
       <div class="card">
-        <h2 class="section-title" id="scenarioTitle">향후 10거래일 통계 시나리오</h2>
+        <div class="verdict-head">
+          <h2 class="section-title" style="margin:0;"><span id="scenarioTitle">향후 10거래일 시나리오 밴드</span></h2>
+          <span class="model-tag">변동성·추세 모델</span>
+        </div>
         <div class="rows">
           <div class="row">
             <span class="k">최근 60일 일평균 변동성</span>
@@ -768,7 +804,54 @@ canvas {
             <div class="pct up" id="bullPct">-</div>
           </div>
         </div>
-        <p class="scen-note">※ 위 수치는 최근 60일 변동성·추세를 바탕으로 한 통계적 참고 자료이며, 투자 권유가 아닙니다.</p>
+        <p class="scen-note">※ 최근 60일 변동성·추세로 계산한 통계적 시나리오 밴드이며, 투자 권유가 아닙니다.</p>
+      </div>
+
+      <div class="card">
+        <div class="verdict-head">
+          <h2 class="section-title" style="margin:0;">과거 유사 패턴 기반 통계</h2>
+          <span class="badge flat" id="analogBadge">-</span>
+        </div>
+        <div class="rows" style="margin-top:6px;">
+          <div class="row">
+            <span class="k">상승 확률</span>
+            <span class="v" id="analogUp">-</span>
+          </div>
+          <div class="meter"><span id="analogUpBar"></span></div>
+          <div class="row">
+            <span class="k">평균 수익률</span>
+            <span class="v" id="analogAvg">-</span>
+          </div>
+          <div class="row">
+            <span class="k">중앙값 수익률</span>
+            <span class="v" id="analogMedian">-</span>
+          </div>
+          <div class="row">
+            <span class="k">최고 · 최저 수익률</span>
+            <span class="v" id="analogRange">-</span>
+          </div>
+        </div>
+        <p class="scen-note" id="analogNote">과거 유사 구간 통계를 계산하고 있어요.</p>
+      </div>
+
+      <div class="card">
+        <div class="verdict-head">
+          <h2 class="section-title" style="margin:0;">최근 백테스트 검증</h2>
+          <span class="badge flat" id="backtestBadge">-</span>
+        </div>
+        <div class="rows" style="margin-top:6px;">
+          <div class="row">
+            <span class="k">방향성 적중률</span>
+            <span class="v" id="btDir">-</span>
+          </div>
+          <div class="meter"><span id="btDirBar"></span></div>
+          <div class="row">
+            <span class="k">±1σ 범위 적중률<span class="sub-k">이론 68%</span></span>
+            <span class="v" id="btBand">-</span>
+          </div>
+          <div class="meter"><span id="btBandBar"></span></div>
+        </div>
+        <p class="scen-note" id="btNote">백테스트를 계산하고 있어요.</p>
       </div>
 
       <div class="card">
@@ -914,7 +997,7 @@ canvas {
     const label = $("projToggleLabel");
     if (label) label.textContent = `${horizon}일 추세 밴드`;
     const title = $("scenarioTitle");
-    if (title) title.textContent = `향후 ${horizon}거래일 통계 시나리오`;
+    if (title) title.textContent = `향후 ${horizon}거래일 시나리오 밴드`;
     const notice = $("noticeHorizon");
     if (notice) notice.textContent = `${horizon}일`;
     const seg = $("horizonSeg");
@@ -1000,6 +1083,50 @@ canvas {
       $("basePct").textContent = signedPct(p.end_base_pct);
       $("basePct").className = "pct " + (p.end_base_pct > 0 ? "up" : p.end_base_pct < 0 ? "down" : "");
       $("bullPct").textContent = signedPct(p.end_bull_pct);
+    }
+
+    // Analog pattern stats (과거 유사 구간의 실제 결과)
+    const an = d.analog || { samples: 0 };
+    const hasAnalog = an.samples > 0;
+    $("analogBadge").textContent = hasAnalog ? `${an.samples}개 표본` : "표본 부족";
+    if (hasAnalog) {
+      $("analogUp").textContent = `${an.up_probability.toFixed(1)}%`;
+      $("analogAvg").textContent = signedPct(an.avg_return_pct);
+      $("analogMedian").textContent = signedPct(an.median_return_pct);
+      $("analogRange").innerHTML = `<span class="pct up">${signedPct(an.best_return_pct)}</span> <span style="color:var(--faint)">/</span> <span class="pct down">${signedPct(an.worst_return_pct)}</span>`;
+      $("analogUpBar").style.width = `${Math.max(0, Math.min(100, an.up_probability))}%`;
+      let note = `최근 ${an.window}거래일 흐름과 비슷했던 과거 구간 ${an.samples}곳의 이후 ${an.horizon}거래일 실제 결과예요. 평균 유사도 ${an.avg_similarity.toFixed(2)}`;
+      if (an.matches && an.matches.length && an.matches[0].end_date) {
+        note += ` · 가장 유사한 구간 ${an.matches[0].end_date} 이후 ${signedPct(an.matches[0].return_pct)}`;
+      }
+      $("analogNote").textContent = note + ".";
+    } else {
+      $("analogUp").textContent = "-";
+      $("analogAvg").textContent = "-";
+      $("analogMedian").textContent = "-";
+      $("analogRange").textContent = "-";
+      $("analogUpBar").style.width = "0%";
+      $("analogNote").textContent = "유사 구간을 비교할 과거 데이터가 부족해요.";
+    }
+
+    // Backtest stats (같은 모델을 과거 구간에 실제 적용한 적중률)
+    const bt = d.backtest || { samples: 0 };
+    const hasBt = bt.samples > 0;
+    $("backtestBadge").textContent = hasBt ? `${bt.samples}회 검증` : "표본 부족";
+    if (hasBt) {
+      $("btDir").textContent = `${bt.direction_hit_rate.toFixed(1)}%`;
+      $("btBand").textContent = `${bt.band_hit_rate.toFixed(1)}%`;
+      $("btDirBar").style.width = `${Math.max(0, Math.min(100, bt.direction_hit_rate))}%`;
+      $("btBandBar").style.width = `${Math.max(0, Math.min(100, bt.band_hit_rate))}%`;
+      const diff = bt.band_hit_rate - bt.theoretical_band_rate;
+      const diffTxt = `${diff >= 0 ? "+" : ""}${diff.toFixed(1)}%p`;
+      $("btNote").textContent = `최근 구간(${bt.period_start} ~ ${bt.period_end})의 매 거래일 같은 모델로 ${bt.horizon}거래일 뒤를 예측해 실제 종가와 비교했어요. ±1σ 이론값 ${bt.theoretical_band_rate}% 대비 ${diffTxt} · 보정 없는 실제 결과입니다.`;
+    } else {
+      $("btDir").textContent = "-";
+      $("btBand").textContent = "-";
+      $("btDirBar").style.width = "0%";
+      $("btBandBar").style.width = "0%";
+      $("btNote").textContent = "백테스트에 쓸 과거 데이터가 부족해요.";
     }
 
     // Levels
